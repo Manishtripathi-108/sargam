@@ -1,6 +1,6 @@
-import axios, { type AxiosInstance, type AxiosError } from 'axios';
 import { AppError } from '../../utils/error.utils';
 import LRCLIB_ROUTES from './lrclib.routes';
+import axios, { type AxiosError, type AxiosInstance } from 'axios';
 
 /**
  * LRCLIB API Client

@@ -1,6 +1,6 @@
+import { AppError, assertData } from '../../utils/error.utils';
 import { getLrcLibClient } from './lrclib.client';
 import LRCLIB_ROUTES, { type LrcLibSyncType } from './lrclib.routes';
-import { assertData, AppError } from '../../utils/error.utils';
 
 /**
  * LRCLIB Response Types

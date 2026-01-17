@@ -12,17 +12,17 @@ LRCLIB is a free, community-driven lyrics database with support for time-synced 
 
 ## Features Comparison
 
-| Feature | Reference (Go) | Sargam (TS) |
-|---------|----------------|-------------|
-| Get by track/artist | ✅ | ✅ |
-| Get by ID | ❌ | ✅ |
-| Search | ✅ | ✅ |
-| Duration filtering | ✅ | ✅ |
-| Simplified name fallback | ✅ | ✅ |
-| Synced lyrics parsing | ✅ | ✅ |
-| Plain lyrics parsing | ✅ | ✅ |
-| LRC format export | ✅ | ✅ |
-| Prioritize synced | ✅ | ✅ |
+| Feature                  | Reference (Go) | Sargam (TS) |
+| ------------------------ | -------------- | ----------- |
+| Get by track/artist      | ✅             | ✅          |
+| Get by ID                | ❌             | ✅          |
+| Search                   | ✅             | ✅          |
+| Duration filtering       | ✅             | ✅          |
+| Simplified name fallback | ✅             | ✅          |
+| Synced lyrics parsing    | ✅             | ✅          |
+| Plain lyrics parsing     | ✅             | ✅          |
+| LRC format export        | ✅             | ✅          |
+| Prioritize synced        | ✅             | ✅          |
 
 ## Configuration
 
@@ -38,6 +38,7 @@ LRCLIB provides two types of lyrics:
 ## Usage Examples
 
 ### Get lyrics for a track
+
 ```typescript
 import { getLyrics } from './lrclib.lyrics';
 
@@ -47,17 +48,16 @@ console.log(lyrics.lines); // Array of {startTimeMs, words}
 ```
 
 ### Get lyrics with fallback
+
 ```typescript
 import { getLyricsWithFallback } from './lrclib.lyrics';
 
 // Tries exact match, then search, then simplified name
-const lyrics = await getLyricsWithFallback(
-    'Bohemian Rhapsody (Remastered 2011)',
-    'Queen'
-);
+const lyrics = await getLyricsWithFallback('Bohemian Rhapsody (Remastered 2011)', 'Queen');
 ```
 
 ### Search for lyrics
+
 ```typescript
 import { searchLyrics, searchLyricsByTrack } from './lrclib.lyrics';
 
@@ -69,6 +69,7 @@ const results = await searchLyricsByTrack('Bohemian Rhapsody', 'Queen');
 ```
 
 ### Get best match (prioritizes synced)
+
 ```typescript
 import { getBestLyrics } from './lrclib.lyrics';
 
@@ -77,6 +78,7 @@ const lyrics = await getBestLyrics('Bohemian Rhapsody', 'Queen');
 ```
 
 ### Export to LRC format
+
 ```typescript
 import { toLrcFormat } from './lrclib.lyrics';
 
@@ -93,6 +95,7 @@ const lrcString = toLrcFormat(lyrics, true); // include metadata
 ```
 
 ### Check if lyrics are synced
+
 ```typescript
 import { isSynced } from './lrclib.lyrics';
 
@@ -104,6 +107,7 @@ if (isSynced(lyrics)) {
 ## API Response Structure
 
 LRCLIB returns:
+
 - `id`: Unique lyrics ID
 - `trackName`: Track name
 - `artistName`: Artist name
@@ -116,6 +120,7 @@ LRCLIB returns:
 ## LRC Timestamp Format
 
 Synced lyrics use standard LRC timestamp format:
+
 - `[mm:ss.xx]` where `xx` is centiseconds (hundredths of a second)
 - Example: `[01:23.45]These are the words`
 
