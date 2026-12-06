@@ -146,6 +146,14 @@ Format inline comments using **Better Comments** prefixes purposefully and spari
 - `// ?` **(Question / Assumption):** Open architectural questions, unverified upstream API behaviors, or assumptions needing future verification.
 - `// TODO:` **(Actionable Task):** Concrete, scoped follow-up work or tracked technical debt with brief context.
 
+### 4. Section Banners
+
+Use 80-character block-comment banners to separate logical sections or feature blocks (centered dashes inside `/* ... */`, never `// ... //`):
+
+```ts
+/* ------------------------ Provider Support Helpers ------------------------ */
+```
+
 ### Formatting & Conventions
 
 - **Prettier**: 4-space indent, single quotes, trailing commas (es5), 120 char width, LF line endings
@@ -180,6 +188,10 @@ Format inline comments using **Better Comments** prefixes purposefully and spari
 1. Add to `src/utils/` with `{name}.utils.ts` naming and re-export from `src/utils/index.ts`
 2. Pure functions only - no side effects
 3. Add JSDoc with `@example`
+
+### Completing a Feature
+
+- At the end of every completed feature or change set, suggest a Conventional Commit message (e.g., `feat: ...`, `fix: ...`, `refactor: ...`, `docs: ...`) summarizing the changes made.
 
 ---
 

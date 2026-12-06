@@ -31,7 +31,7 @@ import {
 } from '../validators/common.validators';
 import { z } from 'zod';
 
-// -------------------------- Zod Schema Extraction ------------------------- //
+/* ------------------------- Zod Schema Extraction -------------------------- */
 
 const COMMON_PARAM_DESCRIPTIONS: Readonly<Record<string, string>> = {
     provider: 'Music provider to query',
@@ -149,14 +149,14 @@ const extractQueryParams = (schema: z.ZodType, descriptions?: Readonly<Record<st
         extractFieldParam(name, fieldSchema, descriptions?.[name])
     );
 
-// -------------------------------- Metadata -------------------------------- //
+/* -------------------------------- Metadata -------------------------------- */
 
 const API_VERSION = '1.0.0';
 const PROVIDERS: readonly MusicProvider[] = providerEnum.options;
 const DEFAULT_PROVIDER: MusicProvider = providerField.provider.def.defaultValue;
 const TIDAL_UNCONFIGURED_REASON = 'Missing TIDAL_CLIENT_ID or TIDAL_CLIENT_SECRET configuration';
 
-// --------------------------- Query Param Presets -------------------------- //
+/* -------------------------- Query Param Presets --------------------------- */
 
 const QUERY_PARAMS = {
     resolve: extractQueryParams(resolveQuery, {
@@ -185,7 +185,7 @@ const QUERY_PARAMS = {
     }),
 } as const;
 
-// ------------------------- Provider Support Helpers ----------------------- //
+/* ------------------------ Provider Support Helpers ------------------------ */
 
 const ALL_SUPPORTED: RouteProviderSupport = {
     saavn: 'supported',
@@ -229,7 +229,7 @@ const LABEL_URL_UNSUPPORTED = partial({
 const LABELS_UNSUPPORTED = unsupported('Labels are not supported by this provider');
 const STREAM_UNSUPPORTED = unsupported('Stream URLs require user subscription authentication and are not supported');
 
-// --------------------------------- Resolve -------------------------------- //
+/* -------------------------------- Resolve --------------------------------- */
 
 const RESOLVE_FEATURE: ApiFeature = {
     name: 'Resolve',
@@ -248,7 +248,7 @@ const RESOLVE_FEATURE: ApiFeature = {
     ],
 };
 
-// --------------------------------- Search --------------------------------- //
+/* --------------------------------- Search --------------------------------- */
 
 const SEARCH_FEATURE: ApiFeature = {
     name: 'Search',
@@ -292,7 +292,7 @@ const SEARCH_FEATURE: ApiFeature = {
     ],
 };
 
-// ---------------------------------- Songs --------------------------------- //
+/* --------------------------------- Songs ---------------------------------- */
 
 const SONGS_FEATURE: ApiFeature = {
     name: 'Songs',
@@ -368,7 +368,7 @@ const SONGS_FEATURE: ApiFeature = {
     ],
 };
 
-// --------------------------------- Albums --------------------------------- //
+/* --------------------------------- Albums --------------------------------- */
 
 const ALBUMS_FEATURE: ApiFeature = {
     name: 'Albums',
@@ -405,7 +405,7 @@ const ALBUMS_FEATURE: ApiFeature = {
     ],
 };
 
-// --------------------------------- Artists -------------------------------- //
+/* -------------------------------- Artists --------------------------------- */
 
 const ARTISTS_FEATURE: ApiFeature = {
     name: 'Artists',
@@ -473,7 +473,7 @@ const ARTISTS_FEATURE: ApiFeature = {
     ],
 };
 
-// -------------------------------- Playlists ------------------------------- //
+/* ------------------------------- Playlists -------------------------------- */
 
 const PLAYLISTS_FEATURE: ApiFeature = {
     name: 'Playlists',
@@ -514,7 +514,7 @@ const PLAYLISTS_FEATURE: ApiFeature = {
     ],
 };
 
-// --------------------------------- Labels --------------------------------- //
+/* --------------------------------- Labels --------------------------------- */
 
 const LABELS_FEATURE: ApiFeature = {
     name: 'Labels',
@@ -553,7 +553,7 @@ const LABELS_FEATURE: ApiFeature = {
     ],
 };
 
-// --------------------------------- Browse --------------------------------- //
+/* --------------------------------- Browse --------------------------------- */
 
 const BROWSE_FEATURE: ApiFeature = {
     name: 'Browse',
@@ -694,7 +694,7 @@ const BROWSE_FEATURE: ApiFeature = {
     ],
 };
 
-// ---------------------------- Feature Catalog ----------------------------- //
+/* ---------------------------- Feature Catalog ----------------------------- */
 
 const BASE_FEATURES: readonly ApiFeature[] = [
     RESOLVE_FEATURE,
@@ -736,7 +736,7 @@ const applyRuntimeAvailability = (features: readonly ApiFeature[]): ApiFeature[]
     }));
 };
 
-// ----------------------------- Public Service ----------------------------- //
+/* ----------------------------- Public Service ----------------------------- */
 
 /** Builds the live API feature discovery payload wrapped by `successPlugin` at `GET /api`. */
 export const getApiDiscovery = (): ApiDiscoveryPayload => ({

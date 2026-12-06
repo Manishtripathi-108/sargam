@@ -13,7 +13,7 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 const apiRoutes: FastifyPluginAsync = async (app) => {
     const api = app.withTypeProvider<ZodTypeProvider>();
 
-    // --------------------------- Discovery Endpoint --------------------------- //
+    /* --------------------------- Discovery Endpoint --------------------------- */
 
     api.get(
         '/',
@@ -26,7 +26,7 @@ const apiRoutes: FastifyPluginAsync = async (app) => {
         async () => getApiDiscovery()
     );
 
-    // ----------------------------- Feature Routes ----------------------------- //
+    /* ----------------------------- Feature Routes ----------------------------- */
 
     await app.register(resolveRoutes);
     await app.register(searchRoutes);

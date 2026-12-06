@@ -8,7 +8,7 @@ try {
     // Expected in container/CI deployments where env vars are injected directly.
 }
 
-// --------------------------------- Helpers -------------------------------- //
+/* -------------------------------- Helpers --------------------------------- */
 
 const emptyToUndefined = <T extends z.ZodType>(schema: T) =>
     z.preprocess((value) => (typeof value === 'string' && value.trim() === '' ? undefined : value), schema);
@@ -56,10 +56,10 @@ const encryptionKeySchema = (envName: string, expectedBytes: number) =>
             message: `${envName} must be a valid ${expectedBytes}-byte UTF-8 or base64 key`,
         });
 
-// ---------------------------------- Schema -------------------------------- //
+/* --------------------------------- Schema --------------------------------- */
 
 export const envSchema = z.object({
-    // ----------------------------------- App ---------------------------------- //
+    /* ---------------------------------- App ----------------------------------- */
     NODE_ENV: emptyToUndefined(z.enum(['development', 'production', 'test']).default('development')),
     LOG_LEVEL: emptyToUndefined(z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional()),
 
@@ -69,16 +69,16 @@ export const envSchema = z.object({
 
     CLIENT_URLS: z.string().trim().min(1, 'CLIENT_URLS is required'),
 
-    // ------------------------------- HTTP Client ------------------------------ //
+    /* ------------------------------ HTTP Client ------------------------------- */
     HTTP_TIMEOUT_MS: emptyToUndefined(z.coerce.number().int().min(1000).max(120_000).default(10_000)),
 
-    // ---------------------------------- Gaana --------------------------------- //
+    /* --------------------------------- Gaana ---------------------------------- */
     GAANA_DECRYPTION_KEY: encryptionKeySchema('GAANA_DECRYPTION_KEY', 16),
 
-    // -------------------------------- JioSaavn -------------------------------- //
+    /* -------------------------------- JioSaavn -------------------------------- */
     SAAVN_DECRYPTION_KEY: encryptionKeySchema('SAAVN_DECRYPTION_KEY', 8),
 
-    // ---------------------------------- Qobuz --------------------------------- //
+    /* --------------------------------- Qobuz ---------------------------------- */
     QOBUZ_APP_ID: z.string().trim().min(1, 'QOBUZ_APP_ID is required'),
     QOBUZ_APP_SECRET: optionalString,
     QOBUZ_EMAIL: optionalString,
@@ -86,7 +86,7 @@ export const envSchema = z.object({
     QOBUZ_USER_AUTH_TOKEN: optionalString,
     QOBUZ_USER_ID: optionalString,
 
-    // ---------------------------------- Tidal --------------------------------- //
+    /* --------------------------------- Tidal ---------------------------------- */
     TIDAL_CLIENT_ID: optionalString,
     TIDAL_CLIENT_SECRET: optionalString,
     TIDAL_COUNTRY_CODE: emptyToUndefined(
@@ -101,7 +101,7 @@ export const envSchema = z.object({
 
 export type Env = z.infer<typeof envSchema>;
 
-// --------------------------------- Parsing -------------------------------- //
+/* -------------------------------- Parsing --------------------------------- */
 
 export function parseEnv(rawEnv: Record<string, string | undefined> = process.env): Env {
     const parsed = envSchema.safeParse(rawEnv);
@@ -120,6 +120,6 @@ export function parseEnv(rawEnv: Record<string, string | undefined> = process.en
 
 export const env: Env = parseEnv();
 
-// ------------------------------ Derived Flags ----------------------------- //
+/* ----------------------------- Derived Flags ------------------------------ */
 
 export const isDev = env.NODE_ENV === 'development';

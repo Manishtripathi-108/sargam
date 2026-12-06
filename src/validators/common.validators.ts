@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-// ------------------------------- Primitives ------------------------------- //
+/* ------------------------------- Primitives ------------------------------- */
 
 const DEFAULT_PAGINATION_LIMIT = 10;
 const MAX_PAGINATION_LIMIT = 100;
@@ -61,7 +61,7 @@ export const languageSchema = nonEmptyString('Language must not be empty');
  */
 export const yearSchema = positiveInt(MIN_RELEASE_YEAR, MAX_RELEASE_YEAR);
 
-// ------------------------------- Providers -------------------------------- //
+/* ------------------------------- Providers -------------------------------- */
 
 /**
  * Supported streaming provider enum.
@@ -85,7 +85,7 @@ export const providerField = {
  */
 export const providerQuery = z.object(providerField);
 
-// ------------------------------- Pagination ------------------------------- //
+/* ------------------------------- Pagination ------------------------------- */
 
 const paginationFields = {
     limit: positiveInt(1, MAX_PAGINATION_LIMIT).default(DEFAULT_PAGINATION_LIMIT),
@@ -140,7 +140,7 @@ export const listQuery = createPaginatedQuery({
  */
 export const paginatedProviderQuery = createPaginatedQuery(providerField);
 
-// --------------------------------- Search --------------------------------- //
+/* --------------------------------- Search --------------------------------- */
 
 /**
  * Search type enum.
@@ -164,7 +164,7 @@ export const globalSearchQuery = createPaginatedQuery({
     ...providerField,
 });
 
-// --------------------------------- Browse --------------------------------- //
+/* --------------------------------- Browse --------------------------------- */
 
 /**
  * Browse trending entity filter enum.
@@ -213,7 +213,7 @@ export const stationSongsQuery = z.object({
     ...providerField,
 });
 
-// --------------------------------- Music ---------------------------------- //
+/* --------------------------------- Music ---------------------------------- */
 
 /**
  * Supported link entity type enum for resolver.
@@ -300,7 +300,7 @@ export const songRelatedQuery = createPaginatedQuery({
     ...providerField,
 });
 
-// ------------------------------ Type Exports ------------------------------ //
+/* ------------------------------ Type Exports ------------------------------ */
 
 export type Provider = z.infer<typeof providerEnum>;
 export type StreamQuality = z.infer<typeof streamQualityEnum>;
