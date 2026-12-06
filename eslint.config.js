@@ -9,6 +9,7 @@ export default [
             'dist/**',
             'node_modules/**',
             'tsdown.config.ts',
+            'tsdown.vercel.config.ts',
             '.agents/**',
             '.claude/**',
             '.cursor/**',

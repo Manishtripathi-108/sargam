@@ -85,7 +85,8 @@ Request → Route → Service → Provider → External API
 ### 7. Module System
 
 - ESM only (`"type": "module"` in package.json, `"module": "ESNext"`, `"moduleResolution": "Bundler"` in tsconfig)
-- Extensionless relative imports in TypeScript source - bundled to ESM by `tsdown` (`npm run build`)
+- Extensionless relative imports in TypeScript source - bundled to ESM by `tsdown` (`npm run build` -> `dist/server.js` for standalone Node; `npm run build:vercel` -> `dist/vercel.mjs` loaded by `app.mjs` for Vercel's native Fastify runtime)
+- `src/app.ts` sets `trustProxy: true`, exposes `GET /`, and exports `app` (`export default app;`, consumed by `src/server.ts` for standalone Node and loaded/started by root `app.mjs` on Vercel; avoid calling `app.listen()` inside `src/app.ts`)
 - **Never** use `require()` or CommonJS
 - **Never** append `.js` extensions to TypeScript imports
 
@@ -210,14 +211,15 @@ Validated eagerly at import/build time in `src/config/env.ts`:
 
 ## Commands
 
-| Command             | Purpose                                |
-| ------------------- | -------------------------------------- |
-| `npm run dev`       | Start dev server (tsx watch)           |
-| `npm run build`     | Bundle for Node production (tsdown)    |
-| `npm run typecheck` | TypeScript type checking (`tsc`)       |
-| `npm start`         | Run bundled JS (`node dist/server.js`) |
-| `npm run lint`      | ESLint check                           |
-| `npm run format`    | Prettier format                        |
+| Command                | Purpose                                       |
+| ---------------------- | --------------------------------------------- |
+| `npm run dev`          | Start dev server (tsx watch)                  |
+| `npm run build`        | Bundle standalone server (`dist/server.js`)   |
+| `npm run build:vercel` | Bundle Vercel ESM handler (`dist/vercel.mjs`) |
+| `npm run typecheck`    | TypeScript type checking (`tsc`)              |
+| `npm start`            | Run bundled JS (`node dist/server.js`)        |
+| `npm run lint`         | ESLint check                                  |
+| `npm run format`       | Prettier format                               |
 
 ---
 

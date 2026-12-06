@@ -7,6 +7,7 @@
         "start": "node dist/server.js",
         "dev": "tsx watch src/server.ts",
         "build": "tsdown --config-loader tsx",
+        "build:vercel": "tsdown --config tsdown.vercel.config.ts --config-loader tsx",
         "typecheck": "tsc --noEmit",
         "format": "prettier --write .",
         "lint": "eslint . --ext .ts"
@@ -15,6 +16,9 @@
     "author": "",
     "license": "ISC",
     "type": "module",
+    "engines": {
+        "node": ">=22.0.0"
+    },
     "dependencies": {
         "@fastify/cors": "^11.4.3",
         "@fastify/jwt": "^10.2.8",

@@ -1,3 +1,4 @@
+import { env } from './config/env';
 import { createLoggerConfig } from './config/logger';
 import corsPlugin from './plugins/cors';
 import registerErrorHandler from './plugins/error-handler';
@@ -10,6 +11,8 @@ import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod
 
 const app = fastify({
     logger: createLoggerConfig(),
+    // * Trust reverse-proxy headers (X-Forwarded-*) from edge platforms such as Vercel.
+    trustProxy: true,
 }).withTypeProvider<ZodTypeProvider>();
 
 app.register(corsPlugin);
@@ -19,6 +22,17 @@ app.register(successPlugin);
 // * Zod compilers must be set before routes register so request/response schemas bind to Zod.
 app.setSerializerCompiler(serializerCompiler);
 app.setValidatorCompiler(validatorCompiler);
+
+app.get(
+    '/',
+    {
+        schema: {
+            tags: ['health'],
+            summary: 'Service status check',
+        },
+    },
+    async () => ({ service: env.APP_NAME, status: 'ok', docs: '/api' })
+);
 
 app.register(apiRoutes, { prefix: '/api' });
 
