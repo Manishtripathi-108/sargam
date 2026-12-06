@@ -1,7 +1,7 @@
 info:
     name: Resolve
     type: folder
-    seq: 2
+    seq: 3
     description: Auto-detect provider and entity type from any supported streaming URL.
     tags:
         - resolve

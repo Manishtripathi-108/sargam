@@ -10,5 +10,5 @@ docs: |
 
     Endpoints for verifying that the Sargam Fastify API server is running and responsive.
 
-    - **Prefix:** `/api`
-    - **Response envelope:** Wrapped as `{ "success": true, "data": { "message": "Welcome to sargam!" } }`
+    - **Path:** `/`
+    - **Response envelope:** Wrapped as `{ "success": true, "data": { "service": "sargam", "status": "ok", "docs": "/api" } }`

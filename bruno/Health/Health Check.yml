@@ -2,12 +2,12 @@ info:
     name: Health Check
     type: http
     seq: 1
-    description: API health check
+    description: Service status check
     tags:
         - health
 http:
     method: GET
-    url: '{{baseUrl}}/api/'
+    url: '{{baseUrl}}/'
 settings:
     encodeUrl: true
     timeout: 0
@@ -15,14 +15,14 @@ settings:
     maxRedirects: 5
     forwardAuthorizationHeader: true
 docs: |
-    # API health check
+    # Service status check
 
-    `GET /api/`
+    `GET /`
 
     **Tags:** `health`  
     **Providers:** Not provider-scoped (server health check).
 
-    Verifies that the Fastify server and `/api` router are healthy. Returns `{ "success": true, "data": { "message": "Welcome to sargam!" } }`.
+    Verifies that the Fastify server is running and responsive. Returns `{ "success": true, "data": { "service": "sargam", "status": "ok", "docs": "/api" } }`.
 
     ### Response
     - **200 OK:** `{ "success": true, "data": ... }`

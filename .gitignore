@@ -10,3 +10,6 @@ dist/
 # Environment variables
 .env
 .vercel
+
+# Bruno environments
+bruno/environments/production.yml

@@ -1,7 +1,7 @@
 info:
     name: Browse
     type: folder
-    seq: 9
+    seq: 10
     description: Charts, trending feeds, new releases, genres, moods, radio stations, and shows.
     tags:
         - browse

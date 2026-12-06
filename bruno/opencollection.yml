@@ -49,4 +49,4 @@ docs: |
     - **Error (4xx / 5xx):** `{ "statusCode": number, "error": string, "message": string, "success": false }`
 
     ## Route Tags
-    `health` · `resolve` · `search` · `songs` · `albums` · `artists` · `playlists` · `labels` · `browse`
+    `health` · `discovery` · `resolve` · `search` · `songs` · `albums` · `artists` · `playlists` · `labels` · `browse`

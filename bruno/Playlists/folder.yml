@@ -1,7 +1,7 @@
 info:
     name: Playlists
     type: folder
-    seq: 7
+    seq: 8
     description: Playlist metadata, link resolution, tracks, and similar playlist recommendations.
     tags:
         - playlists

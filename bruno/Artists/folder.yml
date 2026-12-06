@@ -1,7 +1,7 @@
 info:
     name: Artists
     type: folder
-    seq: 6
+    seq: 7
     description: Artist profiles, top songs, discography, similar artists, playlists, and artist radio.
     tags:
         - artists

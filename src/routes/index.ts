@@ -1,3 +1,4 @@
+import { getApiDiscovery } from '../services/api.service';
 import albumsRoutes from './albums.routes';
 import artistsRoutes from './artists.routes';
 import browseRoutes from './browse.routes';
@@ -12,16 +13,21 @@ import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 const apiRoutes: FastifyPluginAsync = async (app) => {
     const api = app.withTypeProvider<ZodTypeProvider>();
 
+    // --------------------------- Discovery Endpoint --------------------------- //
+
     api.get(
         '/',
         {
             schema: {
-                tags: ['health'],
-                summary: 'API health check',
+                tags: ['discovery'],
+                summary: 'API feature discovery and provider support matrix',
             },
         },
-        async () => ({ message: 'Welcome to sargam!' })
+        async () => getApiDiscovery()
     );
+
+    // ----------------------------- Feature Routes ----------------------------- //
+
     await app.register(resolveRoutes);
     await app.register(searchRoutes);
     await app.register(songsRoutes);

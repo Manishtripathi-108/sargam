@@ -1,0 +1,14 @@
+info:
+    name: Discovery
+    type: folder
+    seq: 2
+    description: API feature discovery and provider support matrix.
+    tags:
+        - discovery
+docs: |
+    # Discovery
+
+    Machine-readable discovery endpoint for frontends and clients to inspect all available routes, query parameters, and per-provider compatibility.
+
+    - **Path:** `/api` (also `/api/`)
+    - **Providers covered:** `saavn`, `gaana`, `qobuz`, `tidal`

@@ -1,7 +1,7 @@
 info:
     name: Albums
     type: folder
-    seq: 5
+    seq: 6
     description: Album details, tracklists, link resolution, and album recommendations.
     tags:
         - albums

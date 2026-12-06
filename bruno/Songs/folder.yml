@@ -1,7 +1,7 @@
 info:
     name: Songs
     type: folder
-    seq: 4
+    seq: 5
     description: Track metadata, batch lookup, stream URLs, lyrics, suggestions, and related tracks.
     tags:
         - songs
