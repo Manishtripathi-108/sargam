@@ -1,0 +1,5 @@
+{
+    "$schema": "https://openapi.vercel.sh/vercel.json",
+    "framework": "fastify",
+    "buildCommand": "npx tsdown src/app.ts --no-config --target node22.0.0 --no-clean"
+}

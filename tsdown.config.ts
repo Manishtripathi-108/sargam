@@ -1,4 +1,3 @@
-import { parseEnv } from './src/config/env';
 import { defineConfig } from 'tsdown';
 
 export default defineConfig({
@@ -10,12 +9,4 @@ export default defineConfig({
     dts: false,
     sourcemap: true,
     fixedExtension: false,
-    plugins: [
-        {
-            name: 'validate-env',
-            buildStart() {
-                parseEnv();
-            },
-        },
-    ],
 });

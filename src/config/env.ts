@@ -68,7 +68,6 @@ export const envSchema = z.object({
     APP_URL: emptyToUndefined(z.url().default('http://localhost:3000')),
 
     CLIENT_URLS: z.string().trim().min(1, 'CLIENT_URLS is required'),
-    JWT_SECRET: z.string().trim().min(1, 'JWT_SECRET is required'),
 
     // ------------------------------- HTTP Client ------------------------------ //
     HTTP_TIMEOUT_MS: emptyToUndefined(z.coerce.number().int().min(1000).max(120_000).default(10_000)),
@@ -98,12 +97,6 @@ export const envSchema = z.object({
             .transform((val) => val.toUpperCase())
             .default('US')
     ),
-
-    // --------------------------------- Spotify -------------------------------- //
-    SPOTIFY_API_URL: emptyToUndefined(z.url().default('https://api.spotify.com/v1')),
-    SPOTIFY_CLIENT_ID: optionalString,
-    SPOTIFY_CLIENT_SECRET: optionalString,
-    SPOTIFY_REDIRECT_URI: emptyToUndefined(z.url().optional()),
 });
 
 export type Env = z.infer<typeof envSchema>;

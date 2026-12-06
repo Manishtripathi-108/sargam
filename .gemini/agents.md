@@ -21,7 +21,7 @@ Request → Route → Service → Provider → External API
 | **Routes**     | `src/routes/`     | Validate input (Zod schemas), extract params, call service    | Business logic, provider logic, direct HTTP  |
 | **Services**   | `src/services/`   | Orchestrate providers via `resolveProvider()`, error wrapping | HTTP calls, data mapping, route registration |
 | **Providers**  | `src/providers/`  | `index.ts` provider registry & `{name}/` provider modules     | Route registration, validation               |
-| **Plugins**    | `src/plugins/`    | Cross-cutting concerns (CORS, JWT, error handler, success)    | Business logic                               |
+| **Plugins**    | `src/plugins/`    | Cross-cutting concerns (CORS, error handler, success)         | Business logic                               |
 | **Types**      | `src/types/`      | Type definitions, core response shapes, provider API models   | Runtime logic                                |
 | **Validators** | `src/validators/` | Zod schemas and type exports                                  | Anything else                                |
 | **Utils**      | `src/utils/`      | Pure utility functions                                        | Side effects, business logic                 |
@@ -85,22 +85,18 @@ Request → Route → Service → Provider → External API
 ### 7. Module System
 
 - ESM only (`"type": "module"` in package.json, `"module": "ESNext"`, `"moduleResolution": "Bundler"` in tsconfig)
-- Extensionless relative imports in TypeScript source - bundled to ESM by `tsdown` (`npm run build`)
+- Extensionless relative imports in TypeScript source — bundled into a single ESM artifact by `tsdown` (`npm run build` -> `dist/server.js` via `tsdown.config.ts` for standalone Node; `vercel.json` `buildCommand` -> `dist/app.mjs` loaded by root `app.mjs` ahead of `src/app.ts` on Vercel)
+- `src/app.ts` exposes `GET /` and exports `app` (`export default app;`), while `src/server.ts` starts `app.listen()` unconditionally for standalone Node (`npm run dev` / `npm start`)
 - **Never** use `require()` or CommonJS
 - **Never** append `.js` extensions to TypeScript imports
 
-### 8. Authentication
-
-- JWT via `@fastify/jwt` - secret from `JWT_SECRET` env var
-- Token expiry: 15 minutes (sign config)
-
-### 9. Secrets & Decryption
+### 8. Secrets & Decryption
 
 - `src/utils/decrypt.utils.ts` handles Gaana AES-128-CBC and Saavn DES-ECB decryption
 - **Never** log decryption keys, secrets, or tokens
 - **Never** commit `.env` - only `.env.example`
 
-### 11. Logging
+### 9. Logging
 
 - Fastify uses **Pino** natively
 - Dev: `pino-pretty` with colorized output, level from `LOG_LEVEL` env (default `debug`)
@@ -108,7 +104,7 @@ Request → Route → Service → Provider → External API
 - Use `req.log` inside route handlers, `app.log` in plugins
 - Log levels: `fatal` > `error` > `warn` > `info` > `debug` > `trace`
 
-### 12. Testing & Bruno Docs
+### 10. Testing & Bruno Docs
 
 - **Bruno (OpenCollection 1.0.0)** for API testing and documentation in `bruno/`
 - Keep `bruno/opencollection.yml`, `<Folder>/folder.yml`, and request `.yml` files aligned with Fastify routes (`tags`, `description` matching route `summary`, `params[].description`, and Markdown `docs`)
@@ -196,7 +192,6 @@ Validated eagerly at import/build time in `src/config/env.ts`:
 | `NODE_ENV`             | Runtime mode (`development`, `production`, `test`)     |
 | `PORT`                 | Server port (default `3000`)                           |
 | `LOG_LEVEL`            | Pino log level override (`debug` in dev, `info` prod)  |
-| `JWT_SECRET`           | JWT signing secret                                     |
 | `CLIENT_URLS`          | CORS origins (comma-separated)                         |
 | `HTTP_TIMEOUT_MS`      | External HTTP timeout in ms (default `10000`)          |
 | `GAANA_DECRYPTION_KEY` | Gaana AES-128-CBC stream key (16-byte UTF-8 or base64) |
@@ -210,14 +205,14 @@ Validated eagerly at import/build time in `src/config/env.ts`:
 
 ## Commands
 
-| Command             | Purpose                                |
-| ------------------- | -------------------------------------- |
-| `npm run dev`       | Start dev server (tsx watch)           |
-| `npm run build`     | Bundle for Node production (tsdown)    |
-| `npm run typecheck` | TypeScript type checking (`tsc`)       |
-| `npm start`         | Run bundled JS (`node dist/server.js`) |
-| `npm run lint`      | ESLint check                           |
-| `npm run format`    | Prettier format                        |
+| Command             | Purpose                                     |
+| ------------------- | ------------------------------------------- |
+| `npm run dev`       | Start dev server (tsx watch)                |
+| `npm run build`     | Bundle standalone server (`dist/server.js`) |
+| `npm run typecheck` | TypeScript type checking (`tsc`)            |
+| `npm start`         | Run bundled JS (`node dist/server.js`)      |
+| `npm run lint`      | ESLint check                                |
+| `npm run format`    | Prettier format                             |
 
 ---
 
