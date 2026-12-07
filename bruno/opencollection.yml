@@ -1,35 +1,31 @@
 opencollection: 1.0.0
+
 info:
-    name: Sargam API
-    summary: Unified music streaming aggregation API across JioSaavn, Gaana, Qobuz, and Tidal.
-    version: 1.0.0
+  name: Sargam API
+  version: 1.0.0
 config:
-    proxy:
-        inherit: true
-        config:
-            protocol: http
-            hostname: ''
-            port: ''
-            auth:
-                username: ''
-                password: ''
-            bypassProxy: ''
+  proxy:
+    inherit: true
+    config:
+      protocol: http
+      hostname: ""
+      port: ""
+      auth:
+        username: ""
+        password: ""
+      bypassProxy: ""
+
 request:
-    variables:
-        - name: provider
-          value: gaana
-          description: Default music streaming provider (saavn, gaana, qobuz, tidal)
-bundled: false
-extensions:
-    bruno:
-        ignore:
-            - node_modules
-            - .git
-        presets:
-            request:
-                type: http
-            defaultEnvironment: local
-docs: |
+  headers:
+    - name: x-vercel-protection-bypass
+      value: "{{protection-secret}}"
+  variables:
+    - name: provider
+      value: gaana
+      description: Default music streaming provider (saavn, gaana, qobuz, tidal)
+
+docs:
+  content: |
     # Sargam API
 
     Unified music aggregation backend built with **Fastify 5 + TypeScript + Zod**, normalizing responses across **JioSaavn** (`saavn`), **Gaana** (`gaana`), **Qobuz** (`qobuz`), and **Tidal** (`tidal`).
@@ -50,3 +46,14 @@ docs: |
 
     ## Route Tags
     `health` · `discovery` · `resolve` · `search` · `songs` · `albums` · `artists` · `playlists` · `labels` · `browse` · `lyrics`
+  type: text/markdown
+bundled: false
+extensions:
+  bruno:
+    ignore:
+      - node_modules
+      - .git
+    presets:
+      request:
+        type: http
+      defaultEnvironment: local
