@@ -2,17 +2,23 @@ info:
     name: Lyrics
     type: folder
     seq: 11
-    description: Unified multi-provider lyrics lookup, search, and source discovery.
+    description: Standalone metadata-based lyrics lookup and candidate search across tiered providers.
     tags:
         - lyrics
 docs: |
     # Lyrics
 
-    Dedicated standalone `/api/lyrics` endpoints backed by external LRC/TTML lyrics providers (`betterlyrics`, `paxsenix`, `lyricsplus`, `lrclib`, `musixmatch`, `simpmusic`), separate from music streaming providers.
+    Standalone `/api/lyrics` endpoints resolving lyrics from track metadata (`title`, `artist`, `album`, `duration`, `isrc`) without requiring internal catalog song IDs (separate from `GET /api/songs/:id/lyrics`).
 
-    ## Format Support
-    - **Plain / Unsynced (`formats.plain`)**
-    - **Standard Line-Synced LRC (`formats.lrc`)**
-    - **Word / Syllable-Synced Enhanced LRC (`formats.elrc`, `lines[].words[].syllables`)**
-    - **Multi-Person LRC/eLRC & Raw TTML (`formats.lrc_multi_person`, `formats.elrc_multi_person`, `formats.ttml`)**
-    - **Rich Metadata:** instrumental flags, background vocals (`x-bg` / parenthetical), song sections, agents, songwriters, translations, and transliterations.
+    ## Provider Tiers
+    - **Direct (Keyless):** `lrclib`, `qqmusic`, `kugou`
+    - **Credential-Gated Direct:** `applemusic`, `spotify`, `deezer`, `musixmatch`
+    - **Secondary Fallbacks (Env-Configured):** `betterlyrics`, `paxsenix`, `lyricsplus`, `kpoe`, `simpmusic`
+
+    ## Single-Format Response Model
+    Returns only the requested `format` under `data.lyrics` alongside clean track/attribution metadata under `data.meta` (`404` when no configured provider can supply the requested format):
+    - **`plain`:** Unsynced plain text (`data.lyrics.content`)
+    - **`lrc`:** Standard line-synced LRC (default format, `data.lyrics.content`)
+    - **`elrc`:** Enhanced word/syllable-synced LRC (`data.lyrics.content`)
+    - **`ttml`:** Native Apple TTML XML document when supplied upstream (`data.lyrics.content`)
+    - **`structured`:** Normalized JSON lines (`data.lyrics.lines`) with word/syllable timings, background vocals, multi-vocal singer keys (`meta.agents`), sections (`meta.sections`), translations (`meta.translations`), and `sync_level` (`syllable`, `word`, `line`, `unsynced`)

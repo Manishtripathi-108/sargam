@@ -99,14 +99,39 @@ export const envSchema = z.object({
     ),
 
     /* --------------------------------- Lyrics --------------------------------- */
-    LYRICS_TIMEOUT_MS: emptyToUndefined(z.coerce.number().int().min(1000).max(30_000).default(6_000)),
+    // * Global `HTTP_TIMEOUT_MS` controls all lyrics provider requests; no per-provider timeout overrides.
     LRCLIB_BASE_URL: optionalString,
+    QQ_COOKIE: optionalString,
+
+    APPLE_MUSIC_AUTH_TOKEN: optionalString,
+    APPLE_MUSIC_DEV_TOKEN: optionalString,
+    APPLE_MUSIC_ANDROID_AUTH_TOKEN: optionalString,
+    APPLE_MUSIC_ANDROID_DSID: optionalString,
+    APPLE_MUSIC_STOREFRONT: emptyToUndefined(
+        z
+            .string()
+            .trim()
+            .length(2)
+            .transform((val) => val.toLowerCase())
+            .optional()
+    ),
+
+    SPOTIFY_COOKIE: optionalString,
+    SPOTIFY_CLIENT_ID: optionalString,
+    SPOTIFY_CLIENT_SECRET: optionalString,
+    SPOTIFY_SECRETS_URL: optionalString,
+
+    DEEZER_ARL: optionalString,
+    DEEZER_REFRESH_TOKEN: optionalString,
+
+    MUSIXMATCH_BASE_URL: optionalString,
+    MUSIXMATCH_SECRET: optionalString,
+
     BETTER_LYRICS_BASE_URL: optionalString,
     PAXSENIX_BASE_URL: optionalString,
     LYRICS_PLUS_MIRRORS: optionalString,
+    KPOE_MIRRORS: optionalString,
     SIMPMUSIC_LYRICS_BASE_URL: optionalString,
-    MUSIXMATCH_BASE_URL: optionalString,
-    MUSIXMATCH_SECRET: optionalString,
 });
 
 export type Env = z.infer<typeof envSchema>;

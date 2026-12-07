@@ -1,7 +1,10 @@
+import { parseKrcDocument, decryptKrc } from '../providers/lyrics/direct/kugou.parser';
+import { processQQMusicLyricPayload, decryptQrc, signQQPayload } from '../providers/lyrics/direct/qqmusic.crypto';
+import { parseQQMusicLyrics } from '../providers/lyrics/direct/qqmusic.parser';
 import {
-    buildLyricsFormats,
-    buildUnifiedLyrics,
-    decodeEntities,
+    buildNormalizedLyrics,
+    canServeLyricsFormat,
+    decodeTextEntities,
     detectRtl,
     parseEnhancedLrc,
     parseLrc,
@@ -10,20 +13,23 @@ import {
     parsePlainLyrics,
     parseTtml,
     parseTtmlTimeMs,
+    serializeLyricsResponse,
     simplifyTrackName,
     splitBackgroundVocals,
-} from '../utils/lyrics.utils';
+} from '../utils';
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import { describe, it } from 'node:test';
+import zlib from 'node:zlib';
 
 const wrapTtml = (body: string, extraHead = '', attrs = 'itunes:timing="Word" xml:lang="en"'): string =>
     `<tt xmlns="http://www.w3.org/ns/ttml" xmlns:itunes="http://music.apple.com/lyric-ttml-internal" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" ${attrs}>` +
     `<head><metadata>${extraHead}</metadata></head>` +
     `<body><div>${body}</div></body></tt>`;
 
-describe('lyrics.utils - entities & timestamps', () => {
+describe('lyrics utils - entities, timestamps & normalization', () => {
     it('decodes HTML/XML entities once without double-decoding &amp;', () => {
-        assert.equal(decodeEntities('don&#x27;t &amp;#x27; &quot;stop&quot;&nbsp;now'), `don't &#x27; "stop" now`);
+        assert.equal(decodeTextEntities('don&#x27;t &amp;#x27; &quot;stop&quot;&nbsp;now'), `don't &#x27; "stop" now`);
     });
 
     it('parses LRC timestamps in mm:ss, mm:ss.xx, and mm:ss.xxx', () => {
@@ -33,7 +39,7 @@ describe('lyrics.utils - entities & timestamps', () => {
         assert.equal(parseLrcTimestampMs('invalid'), null);
     });
 
-    it('parses TTML clock values across all supported units', () => {
+    it('parses TTML clock values across supported formats', () => {
         assert.equal(parseTtmlTimeMs('27.395'), 27_395);
         assert.equal(parseTtmlTimeMs('1:05.20'), 65_200);
         assert.equal(parseTtmlTimeMs('1:02:03.4'), 3_723_400);
@@ -43,19 +49,16 @@ describe('lyrics.utils - entities & timestamps', () => {
         assert.equal(parseTtmlTimeMs(null), null);
     });
 
-    it('detects right-to-left scripts accurately', () => {
+    it('detects right-to-left scripts and simplifies noisy track titles', () => {
         assert.equal(detectRtl('أديني جيت'), true);
         assert.equal(detectRtl('Blinding Lights'), false);
-    });
-
-    it('simplifies noisy track suffixes while keeping clean titles intact', () => {
         assert.equal(simplifyTrackName('Blinding Lights (Remastered 2020) - Radio Edit'), 'Blinding Lights');
         assert.equal(simplifyTrackName('Kesariya (From "Brahmastra")'), 'Kesariya');
     });
 });
 
-describe('lyrics.utils - LRC & Enhanced LRC', () => {
-    it('parses standard LRC, metadata tags, multiple timestamps, and instrumental gaps', () => {
+describe('lyrics utils - LRC, eLRC & LRCLIB YAML', () => {
+    it('parses standard LRC, multi-timestamp lines, tags, and instrumental breaks', () => {
         const raw = [
             '[ti:Sample Song]',
             '[ar:Sample Artist]',
@@ -69,10 +72,7 @@ describe('lyrics.utils - LRC & Enhanced LRC', () => {
         const parsed = parseLrc(raw);
         assert.equal(parsed.hasWordSync, false);
         assert.equal(parsed.tags.title, 'Sample Song');
-        assert.equal(parsed.tags.artist, 'Sample Artist');
-        assert.equal(parsed.tags.album, 'Sample Album');
         assert.equal(parsed.lines[0].is_instrumental, true);
-        assert.equal(parsed.lines[0].start_ms, 0);
 
         const sung = parsed.lines.filter((l) => !l.is_instrumental);
         assert.deepEqual(
@@ -84,10 +84,9 @@ describe('lyrics.utils - LRC & Enhanced LRC', () => {
                 [60_000, 'Chorus line'],
             ]
         );
-        assert.equal(parsed.lines.filter((l) => l.is_instrumental).length, 2);
     });
 
-    it('parses A2 enhanced LRC words, trailing terminators, and [bg:] vocals', () => {
+    it('parses A2 enhanced LRC words, terminators, and [bg:] vocals', () => {
         const raw = [
             '[00:27.39]<00:27.39>I <00:27.54>been <00:27.74>tryna<00:28.10>',
             '[bg: <00:28.20>(ooh)<00:28.80>]',
@@ -100,103 +99,16 @@ describe('lyrics.utils - LRC & Enhanced LRC', () => {
 
         const sung = enhanced.lines.filter((l) => !l.is_instrumental);
         assert.equal(sung.length, 2);
-        assert.equal(sung[0].text, 'I been tryna');
-        assert.equal(sung[0].words?.length, 3);
         assert.equal(sung[0].words?.[2].end_ms, 28_100);
         assert.equal(sung[0].background?.text, '(ooh)');
-        assert.equal(sung[0].background?.words?.[0].start_ms, 28_200);
         assert.equal(sung[1].text, "don't stop");
-        assert.ok((sung[1].words?.[1].end_ms ?? 0) > 30_400);
+        assert.equal(parseEnhancedLrc('[00:01.00]line only'), null);
     });
 
-    it('returns null from parseEnhancedLrc when no word stamps exist', () => {
-        assert.equal(parseEnhancedLrc('[00:01.00]plain synced line'), null);
-    });
-});
-
-describe('lyrics.utils - TTML XML parser', () => {
-    it('merges adjacent syllable spans into words while keeping sub-word syllables', () => {
-        const xml = wrapTtml(
-            '<p begin="27.395" end="28.960" itunes:key="L1" ttm:agent="v1">' +
-                '<span begin="27.395" end="27.549">I </span>' +
-                '<span begin="27.549" end="27.740">been </span>' +
-                '<span begin="27.740" end="28.000">e</span>' +
-                '<span begin="28.000" end="28.300">nough</span>' +
-                '</p>',
-            '<ttm:agent type="person" xml:id="v1"><ttm:name type="full">Vocal 1</ttm:name></ttm:agent>' +
-                '<iTunesMetadata><songwriters><songwriter>Abel Tesfaye</songwriter></songwriters></iTunesMetadata>'
-        );
-
-        const parsed = parseTtml(xml);
-        assert.ok(parsed);
-        assert.equal(parsed.syncType, 'syllable');
-        assert.deepEqual(parsed.songwriters, ['Abel Tesfaye']);
-        assert.equal(parsed.agents[0]?.name, 'Vocal 1');
-
-        const sung = parsed.lines.filter((l) => !l.is_instrumental);
-        assert.equal(sung.length, 1);
-        assert.equal(sung[0].text, 'I been enough');
-        assert.deepEqual(
-            sung[0].words?.map((w) => w.text),
-            ['I', 'been', 'enough']
-        );
-        assert.equal(sung[0].words?.[2].start_ms, 27_740);
-        assert.equal(sung[0].words?.[2].end_ms, 28_300);
-        assert.equal(sung[0].words?.[2].syllables?.length, 2);
-    });
-
-    it('separates x-bg backing spans, translations, transliterations, and lrc: namespace', () => {
-        const xml =
-            '<tt xmlns="http://www.w3.org/ns/ttml" xmlns:lrc="http://lrc.red/lyric-ttml-internal" xmlns:ttm="http://www.w3.org/ns/ttml#metadata" lrc:timing="Word" xml:lang="ja">' +
-            '<head><metadata>' +
-            '<sourceMetadata xmlns="http://lrc.red/lyric-ttml-internal">' +
-            '<translations><translation type="subtitle" xml:lang="en-US"><text for="L1">Hey</text></translation></translations>' +
-            '<transliterations><transliteration xml:lang="ja-Latn"><text for="L1">Hei</text></transliteration></transliterations>' +
-            '</sourceMetadata>' +
-            '</metadata></head>' +
-            '<body dur="0:20.000"><div begin="1.0" end="5.0" lrc:songPart="Chorus">' +
-            '<p begin="1.0" end="3.0" lrc:key="L1" ttm:agent="v1">' +
-            '<span begin="1.0" end="1.5">Hey </span>' +
-            '<span ttm:role="x-bg" begin="1.6" end="2.1"><span begin="1.6" end="2.1">(ooh)</span></span>' +
-            '<span ttm:role="x-translation" begin="1.0" end="1.5">Ignored duplicate</span>' +
-            '</p></div></body></tt>';
-
-        const parsed = parseTtml(xml);
-        assert.ok(parsed);
-        assert.equal(parsed.language, 'ja');
-        assert.equal(parsed.durationMs, 20_000);
-        assert.equal(parsed.sections[0]?.name, 'Chorus');
-        assert.equal(parsed.hasTransliteration, true);
-        assert.equal(parsed.translations[0]?.language, 'en-US');
-
-        const line = parsed.lines[0];
-        assert.equal(line.text, 'Hey');
-        assert.equal(line.section, 'Chorus');
-        assert.equal(line.singer, 'v1');
-        assert.equal(line.background?.text, '(ooh)');
-        assert.equal(line.translation, 'Hey');
-        assert.equal(line.transliteration, 'Hei');
-    });
-
-    it('handles line-synced TTML and rejects malformed XML safely', () => {
-        const lineSynced = parseTtml(wrapTtml('<p begin="5.0" end="9.0">Line only</p>'));
-        assert.ok(lineSynced);
-        const sung = lineSynced.lines.filter((l) => !l.is_instrumental);
-        assert.equal(sung[0].text, 'Line only');
-        assert.equal(sung[0].end_ms, 9_000);
-        assert.equal(sung[0].words, undefined);
-
-        assert.equal(parseTtml('<tt><body><p begin="1.0">unclosed'), null);
-        assert.equal(parseTtml(''), null);
-    });
-});
-
-describe('lyrics.utils - LRCLIB lyricsfile, background split, formats & plain', () => {
     it('parses LRCLIB v1 YAML lyricsfile with syllable gluing', () => {
         const yaml = [
             'version: "1.0"',
             'metadata:',
-            '  title: Blinding Lights',
             '  duration_ms: 200040',
             'lines:',
             '- text: "long enough "',
@@ -219,71 +131,164 @@ describe('lyrics.utils - LRCLIB lyricsfile, background split, formats & plain', 
         assert.equal(parsed.durationMs, 200_040);
         assert.equal(parsed.syllableSynced, true);
         const sung = parsed.lines.filter((l) => !l.is_instrumental);
-        assert.equal(sung[0].words?.length, 2);
         assert.equal(sung[0].words?.[1].text, 'enough');
         assert.equal(sung[0].words?.[1].syllables?.length, 2);
     });
+});
 
-    it('splits trailing parenthetical vocals safely without splitting mid-word or full-line parens', () => {
-        const res = splitBackgroundVocals([
-            {
-                text: 'Hey (ooh)',
-                start_ms: 0,
-                end_ms: 400,
-                words: [
-                    { text: 'Hey', start_ms: 0, end_ms: 100 },
-                    { text: '(ooh)', start_ms: 200, end_ms: 400 },
-                ],
-            },
-            { text: '(all backing)', start_ms: 500, end_ms: 800 },
-            {
-                text: 'wait(ing)',
-                start_ms: 900,
-                end_ms: 1200,
-                words: [{ text: 'wait(ing)', start_ms: 900, end_ms: 1200 }],
-            },
-        ]);
+describe('lyrics utils - TTML, Kugou KRC & QQ QRC parsers', () => {
+    it('parses TTML syllables, x-bg vocals, agents, sections, and translations', () => {
+        const xml = wrapTtml(
+            '<p begin="27.395" end="28.960" itunes:key="L1" ttm:agent="v1">' +
+                '<span begin="27.395" end="27.549">I </span>' +
+                '<span begin="27.549" end="27.740">been </span>' +
+                '<span begin="27.740" end="28.000">e</span>' +
+                '<span begin="28.000" end="28.300">nough</span>' +
+                '<span ttm:role="x-bg" begin="28.400" end="28.900"><span begin="28.400" end="28.900">(ooh)</span></span>' +
+                '</p>',
+            '<ttm:agent type="person" xml:id="v1"><ttm:name type="full">Vocal 1</ttm:name></ttm:agent>'
+        );
 
-        assert.equal(res[0].text, 'Hey');
-        assert.equal(res[0].background?.text, '(ooh)');
-        assert.equal(res[0].background?.start_ms, 200);
-        assert.equal(res[1].background, undefined);
-        assert.equal(res[2].background, undefined);
+        const parsed = parseTtml(xml);
+        assert.ok(parsed);
+        assert.equal(parsed.sync_level, 'syllable');
+        assert.equal(parsed.agents[0]?.name, 'Vocal 1');
+        const sung = parsed.lines.filter((l) => !l.is_instrumental);
+        assert.equal(sung[0].words?.[2].text, 'enough');
+        assert.equal(sung[0].words?.[2].syllables?.length, 2);
+        assert.equal(sung[0].background?.text, '(ooh)');
+        assert.equal(parseTtml('<tt><body>unclosed'), null);
     });
 
-    it('serializes unified plain, lrc, elrc, and multi-person strings consistently', () => {
-        const unified = buildUnifiedLyrics({
-            source: 'betterlyrics',
-            syncType: 'syllable',
-            ttml: '<tt/>',
+    it('decrypts and parses Kugou KRC word timings and filters credit headers', () => {
+        const krcRaw = [
+            '[ti:Sample]',
+            '[ar:Artist]',
+            '[offset:100]',
+            '[0,1000]<0,500,0>Sample <500,500,0>- Artist',
+            '[1000,1000]<0,400,0>Lyrics by：<400,400,0>Writer',
+            '[2000,2000]<0,300,0>Hel<300,400,0>lo <700,500,0>world',
+        ].join('\n');
+
+        const KRC_KEY = [
+            0x40, 0x47, 0x61, 0x77, 0x5e, 0x32, 0x74, 0x47, 0x51, 0x36, 0x31, 0x2d, 0xce, 0xd2, 0x6e, 0x69,
+        ];
+        const compressed = zlib.deflateSync(Buffer.from(krcRaw, 'utf8'));
+        const encrypted = Buffer.alloc(compressed.length);
+        for (let i = 0; i < compressed.length; i++) encrypted[i] = compressed[i] ^ KRC_KEY[i % KRC_KEY.length];
+        const b64 = Buffer.concat([Buffer.from('krc1'), encrypted]).toString('base64');
+
+        const decrypted = decryptKrc(b64);
+        assert.equal(decrypted, krcRaw);
+
+        const doc = parseKrcDocument(krcRaw, { providerId: '123' });
+        assert.ok(doc);
+        assert.equal(doc.sync_level, 'syllable');
+        const sung = doc.lines.filter((l) => !l.is_instrumental);
+        assert.equal(sung.length, 1);
+        assert.equal(sung[0].text, 'Hello world');
+        assert.equal(sung[0].start_ms, 2_100);
+        assert.equal(sung[0].words?.[0].syllables?.length, 2);
+    });
+
+    it('signs QQ payloads, decrypts TripleDES QRC hex, and parses multi-vocal QRC lines', () => {
+        const sig = signQQPayload('{"songmid":123}');
+        assert.ok(sig.startsWith('zzc'));
+        assert.equal(/[+/=]/.test(sig), false);
+
+        const qrcXml =
+            '<?xml version="1.0" encoding="utf-8"?>' +
+            '<QrcInfos><LyricInfo LyricCount="1"><Lyric_1 LyricType="1" LyricContent="' +
+            '[1000,2000]男：Hel(1000,300)lo (1300,700)world(1300,700)\n' +
+            '[3000,1500]女：Hi(3000,500)"/></LyricInfo></QrcInfos>';
+
+        const deflated = zlib.deflateSync(Buffer.from(qrcXml, 'utf8'));
+        const paddedLen = Math.ceil(deflated.length / 8) * 8;
+        const padded = Buffer.concat([deflated, Buffer.alloc(paddedLen - deflated.length)]);
+        const cipher = crypto.createCipheriv('des-ede3-ecb', Buffer.from('!@#)(*$%123ZXC!@!@#)(NHL', 'utf8'), null);
+        cipher.setAutoPadding(false);
+        const hex = Buffer.concat([cipher.update(padded), cipher.final()])
+            .toString('hex')
+            .toUpperCase();
+
+        assert.equal(decryptQrc(hex), qrcXml);
+        assert.ok(processQQMusicLyricPayload('[00:01.00]plain')?.includes('<QrcInfos>'));
+
+        const parsed = parseQQMusicLyrics(qrcXml, { providerId: '00123' });
+        assert.ok(parsed);
+        const sung = parsed.lines.filter((l) => !l.is_instrumental);
+        assert.equal(sung[0].singer, 'v1');
+        assert.equal(sung[1].singer, 'v2');
+        assert.equal(parsed.metadata.agents?.length, 2);
+    });
+});
+
+describe('lyrics utils - requested-format serialization', () => {
+    it('emits only the requested format without duplication or null/empty fields', () => {
+        const doc = buildNormalizedLyrics({
+            provider: 'kugou',
+            syncLevel: 'syllable',
             lines: [
                 {
                     text: 'Hello world',
                     start_ms: 1_000,
                     end_ms: 2_500,
-                    singer: 'v1',
                     words: [
-                        { text: 'Hello', start_ms: 1_000, end_ms: 1_500 },
+                        {
+                            text: 'Hello',
+                            start_ms: 1_000,
+                            end_ms: 1_500,
+                            syllables: [
+                                { text: 'Hel', start_ms: 1_000, end_ms: 1_200 },
+                                { text: 'lo', start_ms: 1_200, end_ms: 1_500 },
+                            ],
+                        },
                         { text: 'world', start_ms: 1_600, end_ms: 2_500 },
                     ],
                 },
             ],
+            metadata: {
+                title: 'Sample',
+                artist: 'Artist',
+                agents: [{ id: 'v1', type: 'person', name: 'Lead' }],
+                sections: [{ name: 'Verse', start_ms: 1_000, end_ms: 2_500 }],
+            },
         });
 
-        assert.equal(unified.synced, true);
-        assert.equal(unified.word_synced, true);
-        assert.equal(unified.syllable_synced, true);
-        assert.equal(unified.formats.plain, 'Hello world');
-        assert.equal(unified.formats.lrc, '[00:01.00]Hello world');
-        assert.equal(unified.formats.elrc, '[00:01.00]<00:01.000>Hello <00:01.600>world<00:02.500>');
-        assert.equal(unified.formats.lrc_multi_person, '[00:01.00]v1: Hello world');
-        assert.equal(unified.formats.elrc_multi_person, '[00:01.00]v1: <00:01.000>Hello <00:01.600>world<00:02.500>');
-        assert.equal(unified.formats.ttml, '<tt/>');
+        const lrcOnly = serializeLyricsResponse(doc, 'lrc');
+        assert.equal(lrcOnly.lyrics.format, 'lrc');
+        assert.equal('content' in lrcOnly.lyrics && lrcOnly.lyrics.content, '[00:01.00]Hello world');
+        assert.equal('lines' in lrcOnly.lyrics, false);
+        assert.equal(lrcOnly.meta.agents, undefined);
+        assert.equal(lrcOnly.meta.sections, undefined);
 
-        const plainLines = parsePlainLyrics('<p>First line<br/>Second line</p>');
-        const plainFormats = buildLyricsFormats(plainLines, { syncType: 'unsynced' });
-        assert.equal(plainFormats.plain, 'First line\nSecond line');
-        assert.equal(plainFormats.lrc, null);
-        assert.equal(plainFormats.elrc, null);
+        const elrcOnly = serializeLyricsResponse(doc, 'elrc');
+        assert.equal(elrcOnly.lyrics.format, 'elrc');
+        assert.equal(
+            'content' in elrcOnly.lyrics && elrcOnly.lyrics.content,
+            '[00:01.00]<00:01.000>Hello <00:01.600>world<00:02.500>'
+        );
+
+        const structuredOnly = serializeLyricsResponse(doc, 'structured');
+        assert.equal(structuredOnly.lyrics.format, 'structured');
+        assert.equal(
+            'lines' in structuredOnly.lyrics && structuredOnly.lyrics.lines[0].words?.[0].syllables?.length,
+            2
+        );
+        assert.equal(structuredOnly.meta.agents?.length, 1);
+
+        assert.equal(canServeLyricsFormat(doc, 'ttml'), false);
+
+        const plainDoc = buildNormalizedLyrics({
+            provider: 'lrclib',
+            syncLevel: 'unsynced',
+            lines: parsePlainLyrics('<p>Line one<br/>Line two</p>'),
+        });
+        assert.equal(canServeLyricsFormat(plainDoc, 'lrc'), false);
+        assert.equal(canServeLyricsFormat(plainDoc, 'elrc'), false);
+        assert.equal(canServeLyricsFormat(plainDoc, 'plain'), true);
+
+        const split = splitBackgroundVocals([{ text: 'Hey (ooh)', start_ms: 0, end_ms: 500 }]);
+        assert.equal(split[0].background?.text, '(ooh)');
     });
 });

@@ -1,171 +1,181 @@
-import type { LyricsSource } from '../../validators/common.validators';
-
 /* ---------------------------------- Enums --------------------------------- */
 
-/** Granularity of timing data carried by a normalized {@link Lyrics} payload. */
-export type LyricsSyncType = 'syllable' | 'word' | 'line' | 'unsynced';
+/** Supported output formats selectable via `GET /api/lyrics?format=...`. */
+export type LyricsFormat = 'plain' | 'lrc' | 'elrc' | 'ttml' | 'structured';
+
+/** Timing granularity carried by a normalized lyrics result. */
+export type LyricsSyncLevel = 'syllable' | 'word' | 'line' | 'unsynced';
+
+/** Priority tier used when orchestrating direct vs fallback lyrics providers. */
+export type LyricsProviderTier = 'direct' | 'credential' | 'fallback';
 
 /** External lyrics provider identifier supported by `/api/lyrics`. */
-export type LyricsProviderId = LyricsSource;
+export type LyricsProviderId =
+    | 'lrclib'
+    | 'qqmusic'
+    | 'kugou'
+    | 'applemusic'
+    | 'spotify'
+    | 'deezer'
+    | 'musixmatch'
+    | 'betterlyrics'
+    | 'paxsenix'
+    | 'lyricsplus'
+    | 'kpoe'
+    | 'simpmusic';
 
-/* -------------------------------- Timing ---------------------------------- */
+/* ----------------------------- Structured Lines --------------------------- */
 
-/** Sub-word syllable timing span parsed from Apple TTML, KPoe v2, or LRCLIB v1 `lyricsfile`. */
-export type LyricSyllable = {
+/** Sub-word syllable timing span in milliseconds. */
+export interface LyricSyllable {
     text: string;
     start_ms: number;
     end_ms: number;
-};
+}
 
-/** Single word inside a lyric line with merged start/end bounds across its syllables. */
-export type LyricWord = {
+/** Word timing span with optional constituent sub-word syllables. */
+export interface LyricWord {
     text: string;
     start_ms: number;
     end_ms: number;
-    /** Constituent syllable splits when upstream supplies sub-word timing. */
     syllables?: LyricSyllable[];
-};
+}
 
-/** Answering / backing vocal sub-line (e.g. TTML `ttm:role="x-bg"` or trailing parenthetical vocals). */
-export type LyricBackgroundLine = {
+/** Backing or answering vocal sub-line attached to a parent {@link LyricLine}. */
+export interface LyricBackgroundLine {
     text: string;
-    start_ms: number | null;
-    end_ms: number | null;
+    start_ms?: number;
+    end_ms?: number;
     words?: LyricWord[];
-    translation?: string | null;
-    transliteration?: string | null;
-};
+    translation?: string;
+    transliteration?: string;
+}
 
-/** Normalized lyric line with optional timing, word runs, backing vocals, and translations. */
-export type LyricLine = {
+/** Normalized lyric line item preserving timing, multi-vocal singer, section, and localization data. */
+export interface LyricLine {
     text: string;
-    /** Line start offset in milliseconds, or `null` for unsynced lyrics. */
-    start_ms: number | null;
-    /** Line end offset in milliseconds when known from upstream timings, otherwise `null`. */
-    end_ms: number | null;
-    /** `true` when the line marks an instrumental interlude / break. */
+    start_ms?: number;
+    end_ms?: number;
     is_instrumental?: boolean;
-    /** Singer/agent key when multi-vocalists are annotated (e.g. `v1`, `v2`). */
-    singer?: string | null;
-    /** Song section label when annotated (e.g. `Verse`, `Chorus`, `Bridge`). */
-    section?: string | null;
+    /** Singer/agent key when multiple vocalists are present (e.g. `v1`, `v2`). */
+    singer?: string;
+    /** Structural song section name (e.g. `Verse`, `Chorus`, `Bridge`). */
+    section?: string;
     words?: LyricWord[];
-    background?: LyricBackgroundLine | null;
-    translation?: string | null;
-    transliteration?: string | null;
-};
-
-/* -------------------------------- Formats --------------------------------- */
-
-/** Serialized lyric representations derived uniformly for every normalized response. */
-export type LyricsFormats = {
-    /** Unsynced plain-text lyrics with normalized newlines. */
-    plain: string | null;
-    /** Standard `[mm:ss.xx]line` LRC format when line timing is available. */
-    lrc: string | null;
-    /** Enhanced A2 `[mm:ss.xx]<mm:ss.xxx>word` format when word or syllable timing is available. */
-    elrc: string | null;
-    /** Multi-person LRC (`v1: ...`) when singer/agent attribution is present. */
-    lrc_multi_person?: string | null;
-    /** Multi-person Enhanced LRC (`v1: <...>`) when word timing and agent attribution coexist. */
-    elrc_multi_person?: string | null;
-    /** Raw Apple TTML XML document when returned by TTML-capable upstream providers. */
-    ttml?: string | null;
-};
+    background?: LyricBackgroundLine;
+    translation?: string;
+    transliteration?: string;
+}
 
 /* -------------------------------- Metadata -------------------------------- */
 
-/** Translated lyric track keyed to line keys/indices from TTML `<translations>` or KPoe metadata. */
-export type LyricsTranslationTrack = {
+/** Translated lyric line collection keyed by line index and optional TTML key. */
+export interface LyricsTranslationTrack {
     language: string;
-    type?: string | null;
+    type?: string;
     lines: Array<{
-        key: string | null;
+        key?: string;
         line_index: number;
         text: string;
     }>;
-};
+}
 
-/** Structural song section span annotated by Apple TTML or KPoe (`Verse`, `Chorus`, etc.). */
-export type LyricsSection = {
+/** Structural song section time span. */
+export interface LyricsSection {
     name: string;
     start_ms: number;
     end_ms: number;
-};
+}
 
-/** Vocalist/agent descriptor extracted from TTML `<ttm:agent>` or KPoe metadata. */
-export type LyricsAgent = {
+/** Vocalist/agent descriptor extracted from multi-vocal lyrics. */
+export interface LyricsAgent {
     id: string;
     type: string;
-    name: string | null;
-};
+    name?: string;
+}
 
-/** Supplemental track, attribution, structural, and localization metadata accompanying {@link Lyrics}. */
-export type LyricsMetadata = {
-    /** Upstream provider record ID (LRCLIB ID, Apple track ID, Musixmatch track ID, or YouTube video ID). */
-    provider_id: string | null;
-    /** Underlying source reported by aggregator APIs (e.g. `Apple Music`, `Musixmatch`, `LRCLIB`). */
-    upstream_source: string | null;
-    track_name: string | null;
-    artist_name: string | null;
-    album_name: string | null;
-    /** Matched track duration in milliseconds when reported upstream. */
-    duration_ms: number | null;
-    language: string | null;
-    /** `true` when lyric text uses a right-to-left script (Arabic, Hebrew, Syriac, Thaana). */
-    is_rtl: boolean;
-    songwriters: string[];
-    agents: LyricsAgent[];
-    sections: LyricsSection[];
-    translations: LyricsTranslationTrack[];
-    has_transliteration: boolean;
-    copyright: string | null;
-};
+/** Clean track and source attribution metadata for a matched lyrics result. */
+export interface LyricsMetadata {
+    provider: LyricsProviderId;
+    /** Underlying source reported by aggregator/mirror fallbacks when distinct from `provider`. */
+    upstream_source?: string;
+    provider_id?: string;
+    title?: string;
+    artist?: string;
+    album?: string;
+    duration_ms?: number;
+    isrc?: string;
+    language?: string;
+    is_rtl?: boolean;
+    instrumental: boolean;
+    songwriters?: string[];
+    copyright?: string;
+    licence?: string;
+    agents?: LyricsAgent[];
+    sections?: LyricsSection[];
+    translations?: LyricsTranslationTrack[];
+}
 
-/* ------------------------------- Core Model ------------------------------- */
+/* ---------------------------- Internal Core Model ------------------------- */
 
 /**
- * Unified lyrics payload mapped into by all external lyrics providers (`/api/lyrics`).
+ * Internal unified lyrics document returned by every lyrics provider adapter.
+ * Format serialization (`plain`, `lrc`, `elrc`, `ttml`, `structured`) happens
+ * once after orchestration so only the requested representation is emitted.
  */
-export type Lyrics = {
-    source: LyricsProviderId;
-    sync_type: LyricsSyncType;
-    synced: boolean;
-    word_synced: boolean;
-    syllable_synced: boolean;
+export interface NormalizedLyricsDocument {
+    provider: LyricsProviderId;
+    sync_level: LyricsSyncLevel;
     instrumental: boolean;
-    formats: LyricsFormats;
     lines: LyricLine[];
+    /** Raw plain text override preserved directly from upstream when unsynced/supplied. */
+    plain_text?: string;
+    /** Raw LRC override preserved directly from upstream when exact LRC lines exist. */
+    lrc_text?: string;
+    /** Raw eLRC override preserved directly from upstream when native A2 eLRC exists. */
+    elrc_text?: string;
+    /** Native Apple TTML XML document when provided by a TTML-capable upstream source. */
+    ttml_xml?: string;
     metadata: LyricsMetadata;
-};
+}
 
-/* ---------------------------- Search & Discovery -------------------------- */
+/* ---------------------------- HTTP Response Shapes ------------------------ */
 
-/** Search hit summary returned by `GET /api/lyrics/search`. */
-export type LyricsSearchItem = {
+/** Text-format lyrics payload (`plain`, `lrc`, `elrc`, `ttml`). */
+export interface LyricsTextPayload {
+    format: Exclude<LyricsFormat, 'structured'>;
+    sync_level: LyricsSyncLevel;
+    content: string;
+}
+
+/** Structured JSON lyrics payload (`structured`). */
+export interface LyricsStructuredPayload {
+    format: 'structured';
+    sync_level: LyricsSyncLevel;
+    lines: LyricLine[];
+}
+
+/** Serialized response returned inside `{ success: true, data: ... }` for `GET /api/lyrics`. */
+export interface LyricsLookupResponse {
+    lyrics: LyricsTextPayload | LyricsStructuredPayload;
+    meta: LyricsMetadata;
+}
+
+/** Lightweight track candidate returned by `GET /api/lyrics/search`. */
+export interface LyricsSearchCandidate {
     id: string;
-    source: LyricsProviderId;
-    track_name: string;
-    artist_name: string;
-    album_name: string | null;
-    duration_ms: number | null;
-    instrumental: boolean;
-    has_synced: boolean;
-    has_word_sync: boolean;
-    has_plain: boolean;
-    preview: string | null;
-};
+    provider: LyricsProviderId;
+    title: string;
+    artist: string;
+    album?: string;
+    duration_ms?: number;
+    isrc?: string;
+    instrumental?: boolean;
+    sync_levels: LyricsSyncLevel[];
+}
 
-/** Capability and runtime availability descriptor returned by `GET /api/lyrics/sources`. */
-export type LyricsSourceInfo = {
-    id: LyricsProviderId;
-    name: string;
-    description: string;
-    configured: boolean;
-    supports_word_sync: boolean;
-    supports_line_sync: boolean;
-    supports_plain: boolean;
-    supports_search: boolean;
-    supports_get_by_id: boolean;
-    requires_video_id: boolean;
-};
+/** Lightweight search result envelope returned inside `{ success: true, data: ... }` for `GET /api/lyrics/search`. */
+export interface LyricsSearchResponse {
+    items: LyricsSearchCandidate[];
+    total: number;
+}

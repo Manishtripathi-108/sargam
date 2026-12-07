@@ -1,5 +1,5 @@
-import { getLyrics, getLyricsById, getLyricsSources, searchLyrics } from '../services/lyrics.service';
-import { idParam, lyricsByIdQuery, lyricsQuery, lyricsSearchQuery } from '../validators/common.validators';
+import { getLyrics, searchLyrics } from '../services/lyrics.service';
+import { lyricsQuery, lyricsSearchQuery } from '../validators/common.validators';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 
@@ -14,37 +14,24 @@ const lyricsRoutes: FastifyPluginAsync = async (app) => {
             schema: {
                 querystring: lyricsQuery,
                 tags: ['lyrics'],
-                summary: 'Retrieve unified lyrics with parallel multi-provider aggregation',
+                summary: 'Lookup track lyrics by metadata in the requested format',
             },
         },
         async (req) => {
-            const { track, title, artist, album, duration, durationMs, videoId, source, sources, syncedOnly } =
-                req.query;
-            const resolvedDurationMs =
-                durationMs ?? (duration !== undefined ? Math.round(duration * 1_000) : undefined);
-
+            const { title, artist, album, duration, isrc, format, provider, videoId } = req.query;
             return getLyrics(
                 {
-                    track: track ?? title ?? '',
+                    title,
                     artist,
                     album,
-                    durationMs: resolvedDurationMs,
+                    durationMs: duration,
+                    isrc,
+                    format,
                     videoId,
                 },
-                { source, sources, syncedOnly }
+                { provider }
             );
         }
-    );
-
-    api.get(
-        '/lyrics/sources',
-        {
-            schema: {
-                tags: ['lyrics'],
-                summary: 'List supported lyrics sources and capabilities',
-            },
-        },
-        async () => getLyricsSources()
     );
 
     api.get(
@@ -53,29 +40,17 @@ const lyricsRoutes: FastifyPluginAsync = async (app) => {
             schema: {
                 querystring: lyricsSearchQuery,
                 tags: ['lyrics'],
-                summary: 'Search lyrics entries across searchable lyrics providers',
+                summary: 'Search lightweight lyrics track candidates',
             },
         },
         async (req) => {
-            const { source, ...query } = req.query;
-            return searchLyrics(query, source);
-        }
-    );
-
-    api.get(
-        '/lyrics/:id',
-        {
-            schema: {
-                params: idParam,
-                querystring: lyricsByIdQuery,
-                tags: ['lyrics'],
-                summary: 'Retrieve lyrics by provider-specific track or lyrics ID',
-            },
-        },
-        async (req) => {
-            const { id } = req.params;
-            const { source } = req.query;
-            return getLyricsById(id, source);
+            const { q, artist, album, duration } = req.query;
+            return searchLyrics({
+                q,
+                artist,
+                album,
+                durationMs: duration,
+            });
         }
     );
 };

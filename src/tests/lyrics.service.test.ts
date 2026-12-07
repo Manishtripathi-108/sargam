@@ -1,140 +1,146 @@
 import app from '../app';
-import { selectBestLyricsHit } from '../providers/lyrics';
-import { buildUnifiedLyrics } from '../utils/lyrics.utils';
+import { lyricsProviderRegistry, scoreLyricsDocument, selectBestLyricsDocument } from '../providers/lyrics';
+import { buildNormalizedLyrics } from '../utils';
 import assert from 'node:assert/strict';
 import { after, describe, it } from 'node:test';
 
-describe('lyrics aggregation ranking', () => {
-    it('prioritizes syllable > word > line > unsynced > instrumental', () => {
-        const plain = buildUnifiedLyrics({
-            source: 'lrclib',
-            syncType: 'unsynced',
-            lines: [{ text: 'plain', start_ms: null, end_ms: null }],
+describe('lyrics orchestration ranking & format selection', () => {
+    it('prioritizes syllable > word > line > unsynced > empty instrumental and avoids plain when synced exists', () => {
+        const plain = buildNormalizedLyrics({
+            provider: 'lrclib',
+            syncLevel: 'unsynced',
+            lines: [{ text: 'plain line' }],
         });
-        const line = buildUnifiedLyrics({
-            source: 'lrclib',
-            syncType: 'line',
-            lines: [{ text: 'line', start_ms: 1000, end_ms: null }],
+        const line = buildNormalizedLyrics({
+            provider: 'lrclib',
+            syncLevel: 'line',
+            lines: [{ text: 'line', start_ms: 1_000 }],
         });
-        const word = buildUnifiedLyrics({
-            source: 'simpmusic',
-            syncType: 'word',
+        const word = buildNormalizedLyrics({
+            provider: 'kugou',
+            syncLevel: 'word',
             lines: [
-                { text: 'word', start_ms: 1000, end_ms: 1500, words: [{ text: 'word', start_ms: 1000, end_ms: 1500 }] },
+                {
+                    text: 'word',
+                    start_ms: 1_000,
+                    end_ms: 1_500,
+                    words: [{ text: 'word', start_ms: 1_000, end_ms: 1_500 }],
+                },
             ],
         });
-        const syllable = buildUnifiedLyrics({
-            source: 'betterlyrics',
-            syncType: 'syllable',
+        const syllable = buildNormalizedLyrics({
+            provider: 'applemusic',
+            syncLevel: 'syllable',
+            ttmlXml: '<tt/>',
             lines: [
                 {
                     text: 'syllable',
-                    start_ms: 1000,
-                    end_ms: 1500,
+                    start_ms: 1_000,
+                    end_ms: 1_500,
                     words: [
                         {
                             text: 'syllable',
-                            start_ms: 1000,
-                            end_ms: 1500,
+                            start_ms: 1_000,
+                            end_ms: 1_500,
                             syllables: [
-                                { text: 'syl', start_ms: 1000, end_ms: 1200 },
-                                { text: 'lable', start_ms: 1200, end_ms: 1500 },
+                                { text: 'syl', start_ms: 1_000, end_ms: 1_200 },
+                                { text: 'lable', start_ms: 1_200, end_ms: 1_500 },
                             ],
                         },
                     ],
                 },
             ],
         });
-        const instrumental = buildUnifiedLyrics({
-            source: 'lrclib',
-            syncType: 'unsynced',
+        const instrumental = buildNormalizedLyrics({
+            provider: 'lrclib',
+            syncLevel: 'unsynced',
             instrumental: true,
             lines: [],
         });
 
-        assert.equal(selectBestLyricsHit([plain, line, word, syllable, instrumental])?.source, 'betterlyrics');
-        assert.equal(selectBestLyricsHit([plain, line, word])?.source, 'simpmusic');
-        assert.equal(selectBestLyricsHit([plain, line])?.source, 'lrclib');
-        assert.equal(selectBestLyricsHit([plain, line])?.sync_type, 'line');
-        assert.equal(selectBestLyricsHit([plain, instrumental])?.instrumental, false);
-        assert.equal(selectBestLyricsHit([instrumental])?.instrumental, true);
-        assert.equal(selectBestLyricsHit([plain], { syncedOnly: true }), null);
+        assert.equal(
+            selectBestLyricsDocument([plain, line, word, syllable, instrumental], 'structured')?.provider,
+            'applemusic'
+        );
+        assert.equal(selectBestLyricsDocument([plain, line, word], 'elrc')?.provider, 'kugou');
+        assert.equal(selectBestLyricsDocument([plain, line], 'lrc')?.provider, 'lrclib');
+        assert.equal(selectBestLyricsDocument([plain, instrumental], 'plain')?.instrumental, false);
+        assert.equal(selectBestLyricsDocument([plain], 'lrc'), null);
+        assert.equal(selectBestLyricsDocument([line], 'elrc'), null);
+        assert.equal(selectBestLyricsDocument([word, syllable], 'ttml')?.provider, 'applemusic');
+        assert.ok(scoreLyricsDocument(word) > scoreLyricsDocument(line));
     });
 
-    it('breaks equal-tier ties deterministically and prefers simpmusic when videoId is provided', () => {
-        const lrclibWord = buildUnifiedLyrics({
-            source: 'lrclib',
-            syncType: 'word',
-            lines: [
-                { text: 'word', start_ms: 1000, end_ms: 1500, words: [{ text: 'word', start_ms: 1000, end_ms: 1500 }] },
-            ],
-        });
-        const simpWord = buildUnifiedLyrics({
-            source: 'simpmusic',
-            syncType: 'word',
-            lines: [
-                { text: 'word', start_ms: 1000, end_ms: 1500, words: [{ text: 'word', start_ms: 1000, end_ms: 1500 }] },
-            ],
-        });
+    it('keeps direct providers configured while gating credential and fallback providers cleanly', () => {
+        assert.equal(lyricsProviderRegistry.lrclib.tier, 'direct');
+        assert.equal(lyricsProviderRegistry.qqmusic.tier, 'direct');
+        assert.equal(lyricsProviderRegistry.kugou.tier, 'direct');
+        assert.equal(lyricsProviderRegistry.lrclib.isConfigured(), true);
+        assert.equal(lyricsProviderRegistry.qqmusic.isConfigured(), true);
+        assert.equal(lyricsProviderRegistry.kugou.isConfigured(), true);
 
-        assert.equal(selectBestLyricsHit([simpWord, lrclibWord], { hasVideoId: false })?.source, 'lrclib');
-        assert.equal(selectBestLyricsHit([simpWord, lrclibWord], { hasVideoId: true })?.source, 'simpmusic');
+        if (!process.env.APPLE_MUSIC_AUTH_TOKEN && !process.env.APPLE_MUSIC_ANDROID_AUTH_TOKEN) {
+            assert.equal(lyricsProviderRegistry.applemusic.isConfigured(), false);
+        }
+        if (!process.env.BETTER_LYRICS_BASE_URL) {
+            assert.equal(lyricsProviderRegistry.betterlyrics.isConfigured(), false);
+        }
+        if (!process.env.LYRICS_PLUS_MIRRORS) {
+            assert.equal(lyricsProviderRegistry.lyricsplus.isConfigured(), false);
+        }
+        if (!process.env.KPOE_MIRRORS) {
+            assert.equal(lyricsProviderRegistry.kpoe.isConfigured(), false);
+        }
     });
 });
 
-describe('lyrics API routes - validation & capability checks', () => {
+describe('lyrics API routes - GET contracts & validation', () => {
     after(async () => {
         await app.close();
     });
 
-    it('GET /api/lyrics/sources returns all 6 registered providers', async () => {
-        const res = await app.inject({ method: 'GET', url: '/api/lyrics/sources' });
-        assert.equal(res.statusCode, 200);
-        const body = res.json<{ success: boolean; data: Array<{ id: string }> }>();
-        assert.equal(body.success, true);
-        assert.deepEqual(
-            body.data.map((s) => s.id),
-            ['betterlyrics', 'paxsenix', 'lyricsplus', 'lrclib', 'musixmatch', 'simpmusic']
-        );
-    });
+    it('GET /api/lyrics validates required title, artist, format, and provider readiness', async () => {
+        const missingTitle = await app.inject({ method: 'GET', url: '/api/lyrics?artist=The+Weeknd' });
+        assert.equal(missingTitle.statusCode, 400);
 
-    it('GET /api/lyrics validates missing track, invalid sources list, and source-specific requirements', async () => {
-        const missingTrack = await app.inject({ method: 'GET', url: '/api/lyrics?artist=The+Weeknd' });
-        assert.equal(missingTrack.statusCode, 400);
+        const missingArtist = await app.inject({ method: 'GET', url: '/api/lyrics?title=Blinding+Lights' });
+        assert.equal(missingArtist.statusCode, 400);
 
-        const badSourceList = await app.inject({
+        const invalidFormat = await app.inject({
             method: 'GET',
-            url: '/api/lyrics?track=Blinding+Lights&sources=invalid_source',
+            url: '/api/lyrics?title=Blinding+Lights&artist=The+Weeknd&format=srt',
         });
-        assert.equal(badSourceList.statusCode, 400);
+        assert.equal(invalidFormat.statusCode, 400);
 
-        const simpNoVideoId = await app.inject({
+        const unsupportedFormat = await app.inject({
             method: 'GET',
-            url: '/api/lyrics?track=Blinding+Lights&source=simpmusic',
+            url: '/api/lyrics?title=Blinding+Lights&artist=The+Weeknd&provider=lrclib&format=ttml',
         });
-        assert.equal(simpNoVideoId.statusCode, 400);
+        assert.equal(unsupportedFormat.statusCode, 404);
 
-        const mxmUnconfigured = await app.inject({
+        const unconfiguredCredential = await app.inject({
             method: 'GET',
-            url: '/api/lyrics?track=Blinding+Lights&source=musixmatch',
+            url: '/api/lyrics?title=Blinding+Lights&artist=The+Weeknd&provider=musixmatch',
         });
         if (!process.env.MUSIXMATCH_SECRET) {
-            assert.equal(mxmUnconfigured.statusCode, 501);
+            assert.equal(unconfiguredCredential.statusCode, 501);
+        }
+
+        const unconfiguredFallback = await app.inject({
+            method: 'GET',
+            url: '/api/lyrics?title=Blinding+Lights&artist=The+Weeknd&provider=betterlyrics',
+        });
+        if (!process.env.BETTER_LYRICS_BASE_URL) {
+            assert.equal(unconfiguredFallback.statusCode, 501);
         }
     });
 
-    it('GET /api/lyrics/search and /api/lyrics/:id validate query and path parameters', async () => {
-        const badSearch = await app.inject({ method: 'GET', url: '/api/lyrics/search' });
-        assert.equal(badSearch.statusCode, 400);
-
-        const badLrcId = await app.inject({ method: 'GET', url: '/api/lyrics/not-a-number?source=lrclib' });
-        assert.equal(badLrcId.statusCode, 400);
-
-        const unsupportedById = await app.inject({ method: 'GET', url: '/api/lyrics/123?source=betterlyrics' });
-        assert.equal(unsupportedById.statusCode, 501);
+    it('GET /api/lyrics/search validates query parameters', async () => {
+        const missingQuery = await app.inject({ method: 'GET', url: '/api/lyrics/search' });
+        assert.equal(missingQuery.statusCode, 400);
     });
 
-    it('leaves existing GET /api/songs/:id/lyrics untouched for tidal', async () => {
+    it('leaves existing GET /api/songs/:id/lyrics untouched', async () => {
         const res = await app.inject({ method: 'GET', url: '/api/songs/123/lyrics?provider=tidal' });
         assert.equal(res.statusCode, 501);
     });

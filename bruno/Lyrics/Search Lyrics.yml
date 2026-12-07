@@ -2,37 +2,31 @@ info:
     name: Search Lyrics
     type: http
     seq: 2
-    description: Search lyrics entries across searchable lyrics providers
+    description: Search lightweight lyrics track candidates
     tags:
         - lyrics
 http:
     method: GET
-    url: '{{baseUrl}}/api/lyrics/search?q=Blinding%20Lights%20The%20Weeknd&limit=10&offset=0&source=all'
+    url: '{{baseUrl}}/api/lyrics/search?q=Blinding%20Lights&artist=The%20Weeknd'
     params:
         - name: q
-          value: Blinding Lights The Weeknd
-          type: query
-          description: Free-text query (or pass track + optional artist)
-        - name: track
           value: Blinding Lights
           type: query
-          disabled: true
-          description: Track name filter
+          description: Search query (required)
         - name: artist
           value: The Weeknd
           type: query
-          disabled: true
           description: Optional artist filter
-        - name: source
-          value: all
+        - name: album
+          value: After Hours
           type: query
-          description: Search provider (lrclib, paxsenix, musixmatch, all)
-        - name: limit
-          value: '10'
+          disabled: true
+          description: Optional album filter
+        - name: duration
+          value: '201570'
           type: query
-        - name: offset
-          value: '0'
-          type: query
+          disabled: true
+          description: Optional track duration in milliseconds
 settings:
     encodeUrl: true
     timeout: 0
@@ -44,4 +38,8 @@ docs: |
 
     `GET /api/lyrics/search`
 
-    Searches `lrclib`, `paxsenix` (iTunes catalog), and/or configured `musixmatch` and returns paginated `LyricsSearchItem` matches with record IDs usable with `GET /api/lyrics/:id`.
+    Queries configured direct and credentialed providers first (falling back to searchable proxies only on empty results) and returns up to 15 lightweight candidates sorted by metadata match score without lyrics bodies.
+
+    ## Response
+    - `data.items`: Array of `{ id, provider, title, artist, album?, duration_ms?, isrc?, instrumental?, sync_levels }`
+    - `data.total`: Number of returned candidates

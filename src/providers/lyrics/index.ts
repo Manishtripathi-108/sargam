@@ -1,219 +1,331 @@
+import { env } from '../../config/env';
 import type {
-    Lyrics,
+    LyricsFormat,
+    LyricsLookupResponse,
     LyricsProviderId,
-    LyricsSearchItem,
-    LyricsSourceInfo,
-    LyricsSyncType,
+    LyricsProviderTier,
+    LyricsSearchCandidate,
+    LyricsSearchResponse,
+    LyricsSyncLevel,
+    NormalizedLyricsDocument,
 } from '../../types/core/lyrics.model';
-import type { Paginated } from '../../types/core/pagination.model';
 import { AppError } from '../../utils/error.utils';
-import { createPaginatedResponse } from '../../utils/pagination.utils';
-import type { LyricsSearchSource } from '../../validators/common.validators';
-import { betterLyricsProvider } from './betterlyrics.provider';
-import { lrclibProvider } from './lrclib.provider';
+import { canServeLyricsFormat, scoreTrackMatch, serializeLyricsResponse } from '../../utils/lyrics';
+import { appleMusicProvider } from './credential/applemusic.provider';
+import { deezerProvider } from './credential/deezer.provider';
+import { musixmatchProvider } from './credential/musixmatch.provider';
+import { spotifyProvider } from './credential/spotify.provider';
+import { kugouProvider } from './direct/kugou.provider';
+import { lrclibProvider } from './direct/lrclib.provider';
+import { qqmusicProvider } from './direct/qqmusic.provider';
+import { betterLyricsProvider } from './fallback/betterlyrics.provider';
+import { kpoeProvider } from './fallback/kpoe.provider';
+import { lyricsPlusProvider } from './fallback/lyricsplus.provider';
+import { paxSenixProvider } from './fallback/paxsenix.provider';
+import { simpMusicProvider } from './fallback/simpmusic.provider';
 import type { LyricsLookupOptions, LyricsProvider, LyricsQuery, LyricsSearchQuery } from './lyrics.types';
-import { lyricsPlusProvider } from './lyricsplus.provider';
-import { musixmatchProvider } from './musixmatch.provider';
-import { paxSenixProvider } from './paxsenix.provider';
-import { simpMusicProvider } from './simpmusic.provider';
 
 /* -------------------------------- Registry -------------------------------- */
 
 export const lyricsProviderRegistry = {
-    betterlyrics: betterLyricsProvider,
-    lyricsplus: lyricsPlusProvider,
-    paxsenix: paxSenixProvider,
     lrclib: lrclibProvider,
+    qqmusic: qqmusicProvider,
+    kugou: kugouProvider,
+    applemusic: appleMusicProvider,
+    spotify: spotifyProvider,
+    deezer: deezerProvider,
     musixmatch: musixmatchProvider,
+    betterlyrics: betterLyricsProvider,
+    paxsenix: paxSenixProvider,
+    lyricsplus: lyricsPlusProvider,
+    kpoe: kpoeProvider,
     simpmusic: simpMusicProvider,
 } satisfies Record<LyricsProviderId, LyricsProvider>;
 
-const DEFAULT_TIEBREAK_ORDER: readonly LyricsProviderId[] = [
-    'betterlyrics',
-    'paxsenix',
-    'lyricsplus',
-    'lrclib',
-    'musixmatch',
-    'simpmusic',
+const PROVIDER_TIERS: ReadonlyArray<readonly LyricsProviderId[]> = [
+    ['lrclib', 'qqmusic', 'kugou'],
+    ['applemusic', 'spotify', 'deezer', 'musixmatch'],
+    ['betterlyrics', 'paxsenix', 'lyricsplus', 'kpoe', 'simpmusic'],
 ];
 
-const SYNC_QUALITY_SCORE: Readonly<Record<LyricsSyncType, number>> = {
+const PROVIDER_ORDER: readonly LyricsProviderId[] = PROVIDER_TIERS.flat();
+
+const SYNC_SCORE: Readonly<Record<LyricsSyncLevel, number>> = {
     syllable: 50,
     word: 40,
     line: 30,
-    unsynced: 20,
+    unsynced: 10,
 };
+
+const TIER_SCORE: Readonly<Record<LyricsProviderTier, number>> = {
+    direct: 6,
+    credential: 4,
+    fallback: 2,
+};
+
+const MAX_SEARCH_RESULTS = 15;
 
 /* ----------------------------- Ranking Helpers ---------------------------- */
 
-function getTiebreakBonus(source: LyricsProviderId, hasVideoId: boolean): number {
-    if (hasVideoId && source === 'simpmusic') return 1;
-    const idx = DEFAULT_TIEBREAK_ORDER.indexOf(source);
-    return idx === -1 ? 0 : (DEFAULT_TIEBREAK_ORDER.length - idx) * 0.1;
+function getGraceWindowMs(): number {
+    return Math.min(1_200, Math.max(400, Math.floor(env.HTTP_TIMEOUT_MS / 4)));
 }
 
 /**
- * Scores a lyrics hit by sync granularity (`syllable > word > line > unsynced`),
- * keeping `instrumental` below sung hits and breaking ties deterministically.
+ * Scores a normalized document by non-instrumental content, sync quality
+ * (`syllable > word > line > unsynced`), tier priority, metadata match, and provider order.
  */
-export function scoreLyricsResult(hit: Lyrics, hasVideoId = false): number {
-    const base = hit.instrumental && hit.lines.length === 0 ? 10 : SYNC_QUALITY_SCORE[hit.sync_type];
-    return base + getTiebreakBonus(hit.source, hasVideoId);
+export function scoreLyricsDocument(doc: NormalizedLyricsDocument, query?: LyricsQuery): number {
+    const tier = lyricsProviderRegistry[doc.provider].tier;
+    const isInstrumentalEmpty = doc.instrumental && doc.lines.length === 0;
+    const baseScore = (isInstrumentalEmpty ? 0 : 1_000) + SYNC_SCORE[doc.sync_level] + TIER_SCORE[tier];
+
+    const matchBonus = query
+        ? scoreTrackMatch({
+              candidateTitle: doc.metadata.title ?? query.title,
+              candidateArtist: doc.metadata.artist,
+              candidateAlbum: doc.metadata.album,
+              candidateDurationMs: doc.metadata.duration_ms,
+              candidateIsrc: doc.metadata.isrc,
+              queryTitle: query.title,
+              queryArtist: query.artist,
+              queryAlbum: query.album,
+              queryDurationMs: query.durationMs,
+              queryIsrc: query.isrc,
+          }) * 0.01
+        : 0;
+
+    const idx = PROVIDER_ORDER.indexOf(doc.provider);
+    const tieBreak = idx === -1 ? 0 : (PROVIDER_ORDER.length - idx) * 0.001;
+
+    return baseScore + matchBonus + tieBreak;
 }
 
 /**
- * Selects the highest-ranked {@link Lyrics} hit from parallel candidate results.
+ * Selects the highest-ranked normalized hit capable of fulfilling `format`.
  */
-export function selectBestLyricsHit(
-    candidates: readonly Lyrics[],
-    options: { hasVideoId?: boolean; syncedOnly?: boolean } = {}
-): Lyrics | null {
-    const filtered = options.syncedOnly ? candidates.filter((hit) => hit.synced) : candidates;
-    if (filtered.length === 0) return null;
+export function selectBestLyricsDocument(
+    candidates: readonly NormalizedLyricsDocument[],
+    format: LyricsFormat,
+    query?: LyricsQuery
+): NormalizedLyricsDocument | null {
+    const eligible = candidates.filter((doc) => canServeLyricsFormat(doc, format));
+    if (eligible.length === 0) return null;
 
-    let winner = filtered[0];
-    let bestScore = scoreLyricsResult(winner, Boolean(options.hasVideoId));
+    let winner = eligible[0];
+    let bestScore = scoreLyricsDocument(winner, query);
 
-    for (let i = 1; i < filtered.length; i++) {
-        const candidateScore = scoreLyricsResult(filtered[i], Boolean(options.hasVideoId));
+    for (let i = 1; i < eligible.length; i++) {
+        const candidateScore = scoreLyricsDocument(eligible[i], query);
         if (candidateScore > bestScore) {
             bestScore = candidateScore;
-            winner = filtered[i];
+            winner = eligible[i];
         }
     }
 
     return winner;
 }
 
-/* ----------------------------- Public API --------------------------------- */
+function isSatisfactoryTierHit(doc: NormalizedLyricsDocument, format: LyricsFormat): boolean {
+    if (!canServeLyricsFormat(doc, format)) return false;
+    if (doc.instrumental && doc.lines.length === 0) return false;
+    if (format === 'structured') return doc.sync_level !== 'unsynced';
+    return true;
+}
 
-export function resolveLyricsProvider(source: LyricsProviderId): LyricsProvider {
-    const provider = lyricsProviderRegistry[source];
+/* ------------------------- Bounded Concurrent Tier ------------------------- */
+
+/**
+ * Runs a tier concurrently while arming a short settle grace window once at least one
+ * satisfactory hit arrives, so hanging/blocked peers cannot stall responsive providers.
+ */
+async function executeWithGrace<T>(
+    tasks: ReadonlyArray<(signal: AbortSignal) => Promise<T | null>>,
+    hasSatisfactoryResult: (value: T) => boolean
+): Promise<T[]> {
+    if (tasks.length === 0) return [];
+
+    const controller = new AbortController();
+    const collected: T[] = [];
+    let settledCount = 0;
+    let graceTimer: NodeJS.Timeout | null = null;
+
+    return new Promise((resolve) => {
+        const finish = () => {
+            if (graceTimer) {
+                clearTimeout(graceTimer);
+                graceTimer = null;
+            }
+            if (!controller.signal.aborted) {
+                controller.abort();
+            }
+            resolve(collected);
+        };
+
+        for (const runTask of tasks) {
+            void runTask(controller.signal)
+                .then((result) => {
+                    if (result !== null) {
+                        collected.push(result);
+                        if (hasSatisfactoryResult(result) && !graceTimer) {
+                            graceTimer = setTimeout(finish, getGraceWindowMs());
+                        }
+                    }
+                })
+                .catch(() => undefined)
+                .finally(() => {
+                    settledCount++;
+                    if (settledCount === tasks.length) {
+                        finish();
+                    }
+                });
+        }
+    });
+}
+
+/* ----------------------------- Public Orchestration ----------------------- */
+
+export function resolveLyricsProvider(id: LyricsProviderId): LyricsProvider {
+    const provider = lyricsProviderRegistry[id];
     if (!provider) {
-        throw new AppError(`Unsupported lyrics source: ${source}`, 400);
+        throw new AppError(`Unsupported lyrics provider: ${id}`, 400);
     }
     return provider;
 }
 
-export function listLyricsSources(): LyricsSourceInfo[] {
-    return DEFAULT_TIEBREAK_ORDER.map((id) => lyricsProviderRegistry[id].info);
-}
-
 /**
- * Queries either one targeted lyrics source or races all configured sources in parallel,
- * returning the highest-sync-quality normalized {@link Lyrics} result.
+ * Looks up lyrics across tiered providers (direct keyless -> credentialed -> secondary fallbacks),
+ * returning ONLY the format requested by the client with zero duplicate representations.
  */
-export async function fetchAggregatedLyrics(query: LyricsQuery, options: LyricsLookupOptions = {}): Promise<Lyrics> {
-    if (options.source) {
-        const provider = resolveLyricsProvider(options.source);
-        if (!provider.info.configured) {
-            throw new AppError(`[${provider.info.name}] Source is not configured`, 501);
+export async function fetchLyrics(
+    query: LyricsQuery,
+    options: LyricsLookupOptions = {}
+): Promise<LyricsLookupResponse> {
+    if (options.provider) {
+        const provider = resolveLyricsProvider(options.provider);
+        if (!provider.isConfigured()) {
+            throw new AppError(`[${provider.name}] Provider is not configured`, 501);
         }
-        if (provider.info.requires_video_id && !query.videoId) {
-            throw new AppError(`[${provider.info.name}] videoId is required for this source`, 400);
+        if (!provider.supportedFormats.includes(query.format)) {
+            throw new AppError(`[${provider.name}] Requested format '${query.format}' is not supported`, 404);
+        }
+        if (provider.requiresVideoId && !query.videoId) {
+            throw new AppError(`[${provider.name}] videoId query parameter is required`, 400);
         }
 
-        const hit = await provider.getLyrics(query);
-        if (!hit || (options.syncedOnly && !hit.synced)) {
-            throw new AppError(`[${provider.info.name}] Lyrics not found`, 404);
+        const doc = await provider.getLyrics(query);
+        if (!doc || !canServeLyricsFormat(doc, query.format)) {
+            throw new AppError(`[${provider.name}] Lyrics not found in '${query.format}' format`, 404);
         }
-        return hit;
+
+        return serializeLyricsResponse(doc, query.format);
     }
 
-    const candidateIds = options.sources ?? DEFAULT_TIEBREAK_ORDER;
-    const activeProviders = candidateIds
-        .map((id) => lyricsProviderRegistry[id])
-        .filter((p) => p.info.configured && (!p.info.requires_video_id || Boolean(query.videoId)));
+    const collectedHits: NormalizedLyricsDocument[] = [];
 
-    if (activeProviders.length === 0) {
-        throw new AppError('No eligible lyrics providers available for this request', 400);
+    for (const tierIds of PROVIDER_TIERS) {
+        const eligible = tierIds
+            .map((id) => lyricsProviderRegistry[id])
+            .filter(
+                (provider) =>
+                    provider.isConfigured() &&
+                    provider.supportedFormats.includes(query.format) &&
+                    (!provider.requiresVideoId || Boolean(query.videoId))
+            );
+
+        if (eligible.length === 0) continue;
+
+        const tierHits = await executeWithGrace(
+            eligible.map((provider) => (signal) => provider.getLyrics(query, signal)),
+            (doc) => isSatisfactoryTierHit(doc, query.format)
+        );
+        collectedHits.push(...tierHits);
+
+        if (tierHits.some((doc) => isSatisfactoryTierHit(doc, query.format))) {
+            break;
+        }
     }
 
-    const settled = await Promise.allSettled(activeProviders.map((provider) => provider.getLyrics(query)));
-    const hits = settled
-        .filter((res): res is PromiseFulfilledResult<Lyrics | null> => res.status === 'fulfilled')
-        .map((res) => res.value)
-        .filter((hit): hit is Lyrics => hit !== null);
-
-    const winner = selectBestLyricsHit(hits, {
-        hasVideoId: Boolean(query.videoId),
-        syncedOnly: options.syncedOnly,
-    });
-
+    const winner = selectBestLyricsDocument(collectedHits, query.format, query);
     if (!winner) {
-        throw new AppError('Lyrics not found from any configured provider', 404);
+        throw new AppError(`Lyrics in '${query.format}' format not found for "${query.title}"`, 404);
     }
 
-    return winner;
+    return serializeLyricsResponse(winner, query.format);
 }
 
 /**
- * Searches one or all searchable lyrics sources (`lrclib`, `paxsenix`, `musixmatch`).
+ * Searches configured direct and credentialed providers for lightweight track candidates
+ * without returning lyrics bodies, falling back to searchable secondary proxies only on empty results.
  */
-export async function searchAggregatedLyrics(
-    query: LyricsSearchQuery,
-    source: LyricsSearchSource = 'all'
-): Promise<Paginated<LyricsSearchItem>> {
-    if (source !== 'all') {
-        const provider = resolveLyricsProvider(source);
-        if (!provider.info.configured) {
-            throw new AppError(`[${provider.info.name}] Source is not configured`, 501);
-        }
-        if (!provider.search) {
-            throw new AppError(`[${provider.info.name}] Search is not supported by this source`, 501);
-        }
-
-        const allItems = await provider.search(query);
-        const sliced = source === 'musixmatch' ? allItems : allItems.slice(query.offset, query.offset + query.limit);
-        return createPaginatedResponse({
-            items: sliced,
-            total: source === 'musixmatch' ? query.offset + sliced.length : allItems.length,
-            offset: query.offset,
-            limit: query.limit,
-        });
-    }
-
-    const searchableProviders = (['lrclib', 'paxsenix', 'musixmatch'] as const)
+export async function searchLyricsCandidates(query: LyricsSearchQuery): Promise<LyricsSearchResponse> {
+    const primaryProviders = [...PROVIDER_TIERS[0], ...PROVIDER_TIERS[1]]
         .map((id) => lyricsProviderRegistry[id])
-        .filter((provider) => provider.info.configured && Boolean(provider.search));
+        .filter((provider) => provider.isConfigured() && Boolean(provider.search));
 
-    const perProviderQuery: LyricsSearchQuery = {
-        ...query,
-        offset: 0,
-        limit: Math.min(50, query.limit + query.offset),
+    const primaryBatches = await executeWithGrace(
+        primaryProviders.map((provider) => async (signal) => {
+            const list = await provider.search!(query, signal);
+            return list.length > 0 ? list : null;
+        }),
+        (batch) => batch.length > 0
+    );
+
+    let candidates = primaryBatches.flat();
+
+    if (candidates.length === 0) {
+        const fallbackProviders = PROVIDER_TIERS[2]
+            .map((id) => lyricsProviderRegistry[id])
+            .filter((provider) => provider.isConfigured() && Boolean(provider.search));
+
+        const fallbackBatches = await executeWithGrace(
+            fallbackProviders.map((provider) => async (signal) => {
+                const list = await provider.search!(query, signal);
+                return list.length > 0 ? list : null;
+            }),
+            (batch) => batch.length > 0
+        );
+        candidates = fallbackBatches.flat();
+    }
+
+    const deduped = new Map<string, LyricsSearchCandidate>();
+    for (const item of candidates) {
+        const key = `${item.provider}:${item.id}`;
+        if (!deduped.has(key)) deduped.set(key, item);
+    }
+
+    const sorted = Array.from(deduped.values())
+        .sort((a, b) => {
+            const scoreA = scoreTrackMatch({
+                candidateTitle: a.title,
+                candidateArtist: a.artist,
+                candidateAlbum: a.album,
+                candidateDurationMs: a.duration_ms,
+                candidateIsrc: a.isrc,
+                queryTitle: query.q,
+                queryArtist: query.artist,
+                queryAlbum: query.album,
+                queryDurationMs: query.durationMs,
+            });
+            const scoreB = scoreTrackMatch({
+                candidateTitle: b.title,
+                candidateArtist: b.artist,
+                candidateAlbum: b.album,
+                candidateDurationMs: b.duration_ms,
+                candidateIsrc: b.isrc,
+                queryTitle: query.q,
+                queryArtist: query.artist,
+                queryAlbum: query.album,
+                queryDurationMs: query.durationMs,
+            });
+            return scoreB - scoreA;
+        })
+        .slice(0, MAX_SEARCH_RESULTS);
+
+    return {
+        items: sorted,
+        total: sorted.length,
     };
-    const settled = await Promise.allSettled(searchableProviders.map((provider) => provider.search!(perProviderQuery)));
-
-    const combined = settled
-        .filter((res): res is PromiseFulfilledResult<LyricsSearchItem[]> => res.status === 'fulfilled')
-        .flatMap((res) => res.value);
-
-    const sliced = combined.slice(query.offset, query.offset + query.limit);
-    return createPaginatedResponse({
-        items: sliced,
-        total: combined.length,
-        offset: query.offset,
-        limit: query.limit,
-    });
-}
-
-/**
- * Fetches lyrics by provider-specific ID (`lrclib`, `paxsenix`, `musixmatch`, `simpmusic`).
- */
-export async function getLyricsBySourceId(id: string, source: LyricsProviderId): Promise<Lyrics> {
-    const provider = resolveLyricsProvider(source);
-    if (!provider.info.configured) {
-        throw new AppError(`[${provider.info.name}] Source is not configured`, 501);
-    }
-    if (!provider.getById) {
-        throw new AppError(`[${provider.info.name}] Lookup by ID is not supported by this source`, 501);
-    }
-
-    const hit = await provider.getById(id);
-    if (!hit) {
-        throw new AppError(`[${provider.info.name}] Lyrics not found`, 404);
-    }
-    return hit;
 }
 
 export type * from './lyrics.types';

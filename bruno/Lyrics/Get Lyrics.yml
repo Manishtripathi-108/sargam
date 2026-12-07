@@ -2,55 +2,48 @@ info:
     name: Get Lyrics
     type: http
     seq: 1
-    description: Retrieve unified lyrics with parallel multi-provider aggregation
+    description: Lookup track lyrics by metadata in the requested format
     tags:
         - lyrics
 http:
     method: GET
-    url: '{{baseUrl}}/api/lyrics?track=Blinding%20Lights&artist=The%20Weeknd&duration=200'
+    url: '{{baseUrl}}/api/lyrics?title=Blinding%20Lights&artist=The%20Weeknd&album=After%20Hours&duration=201570&format=lrc'
     params:
-        - name: track
+        - name: title
           value: Blinding Lights
           type: query
-          description: Track title (or pass title alias)
+          description: Track title (required)
         - name: artist
           value: The Weeknd
           type: query
-          description: Optional artist name for matching
+          description: Track artist (required)
         - name: album
           value: After Hours
           type: query
-          disabled: true
           description: Optional album name
         - name: duration
-          value: '200'
+          value: '201570'
           type: query
-          description: Optional track duration in seconds (alternatively use durationMs)
-        - name: durationMs
-          value: '200040'
-          type: query
-          disabled: true
           description: Optional track duration in milliseconds
-        - name: videoId
-          value: 4NRXx6U8ABQ
+        - name: isrc
+          value: ''
           type: query
           disabled: true
-          description: Optional YouTube video ID (unlocks SimpMusic exact matching)
-        - name: source
+          description: Optional 12-character ISRC
+        - name: format
+          value: lrc
+          type: query
+          description: Target format (plain, lrc, elrc, ttml, structured)
+        - name: provider
           value: lrclib
           type: query
           disabled: true
-          description: Optional single source override (betterlyrics, paxsenix, lyricsplus, lrclib, musixmatch, simpmusic)
-        - name: sources
-          value: betterlyrics,paxsenix,lrclib
+          description: Optional provider override (lrclib, qqmusic, kugou, applemusic, spotify, deezer, musixmatch, betterlyrics, paxsenix, lyricsplus, kpoe, simpmusic)
+        - name: videoId
+          value: ''
           type: query
           disabled: true
-          description: Optional comma-separated subset of sources to race in parallel
-        - name: syncedOnly
-          value: 'false'
-          type: query
-          disabled: true
-          description: Reject unsynced-only results when true
+          description: Optional YouTube video ID (required when querying simpmusic directly)
 settings:
     encodeUrl: true
     timeout: 0
@@ -58,8 +51,13 @@ settings:
     maxRedirects: 5
     forwardAuthorizationHeader: true
 docs: |
-    # Get Unified Lyrics
+    # Get Lyrics
 
     `GET /api/lyrics`
 
-    Races configured lyrics sources in parallel (unless `source` is specified), selects the highest sync granularity (`syllable > word > line > unsynced`) with deterministic tiebreaking, and returns a normalized `Lyrics` payload with `plain`, `lrc`, `elrc`, structured `lines`, and `metadata`.
+    Searches configured providers across direct, credential-gated, and fallback tiers, selects the best matching candidate for the requested `format` (`plain`, `lrc`, `elrc`, `ttml`, `structured`), and returns only that format without duplicating representations.
+
+    ## Response
+    - `data.lyrics`: `{ format, sync_level, content }` for text formats or `{ format: 'structured', sync_level, lines }` for structured JSON
+    - `data.meta`: `provider`, `upstream_source`, `provider_id`, track metadata (`title`, `artist`, `album`, `duration_ms`, `isrc`), `language`, `is_rtl`, `instrumental`, `songwriters`, `copyright`, `licence`, `agents`, `sections`, `translations`
+    - Explicit `?provider=` errors: `501` if unconfigured, `400` if `videoId` is required (`simpmusic`) but missing, `404` if format is unsupported or not found
