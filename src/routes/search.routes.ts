@@ -15,14 +15,10 @@ const searchRoutes: FastifyPluginAsync = async (app) => {
                 summary: 'Global search',
             },
         },
-        async (req) =>
-            globalSearch({
-                query: req.query.q,
-                type: req.query.type,
-                limit: req.query.limit,
-                offset: req.query.offset,
-                opts: { provider: req.query.provider },
-            })
+        async (req) => {
+            const { q, provider, ...query } = req.query;
+            return globalSearch({ query: q, ...query, opts: { provider } });
+        }
     );
 
     api.get(
@@ -31,15 +27,13 @@ const searchRoutes: FastifyPluginAsync = async (app) => {
             schema: {
                 querystring: searchQuery,
                 tags: ['search'],
+                summary: 'Search songs',
             },
         },
-        async (req) =>
-            searchSongs({
-                query: req.query.q,
-                limit: req.query.limit,
-                offset: req.query.offset,
-                opts: { provider: req.query.provider },
-            })
+        async (req) => {
+            const { q, provider, ...query } = req.query;
+            return searchSongs({ query: q, ...query, opts: { provider } });
+        }
     );
 
     api.get(
@@ -48,15 +42,13 @@ const searchRoutes: FastifyPluginAsync = async (app) => {
             schema: {
                 querystring: searchQuery,
                 tags: ['search'],
+                summary: 'Search albums',
             },
         },
-        async (req) =>
-            searchAlbums({
-                query: req.query.q,
-                limit: req.query.limit,
-                offset: req.query.offset,
-                opts: { provider: req.query.provider },
-            })
+        async (req) => {
+            const { q, provider, ...query } = req.query;
+            return searchAlbums({ query: q, ...query, opts: { provider } });
+        }
     );
 
     api.get(
@@ -65,15 +57,13 @@ const searchRoutes: FastifyPluginAsync = async (app) => {
             schema: {
                 querystring: searchQuery,
                 tags: ['search'],
+                summary: 'Search artists',
             },
         },
-        async (req) =>
-            searchArtists({
-                query: req.query.q,
-                limit: req.query.limit,
-                offset: req.query.offset,
-                opts: { provider: req.query.provider },
-            })
+        async (req) => {
+            const { q, provider, ...query } = req.query;
+            return searchArtists({ query: q, ...query, opts: { provider } });
+        }
     );
 
     api.get(
@@ -82,15 +72,13 @@ const searchRoutes: FastifyPluginAsync = async (app) => {
             schema: {
                 querystring: searchQuery,
                 tags: ['search'],
+                summary: 'Search playlists',
             },
         },
-        async (req) =>
-            searchPlaylists({
-                query: req.query.q,
-                limit: req.query.limit,
-                offset: req.query.offset,
-                opts: { provider: req.query.provider },
-            })
+        async (req) => {
+            const { q, provider, ...query } = req.query;
+            return searchPlaylists({ query: q, ...query, opts: { provider } });
+        }
     );
 };
 

@@ -1,0 +1,43 @@
+info:
+    name: Get Multiple Songs
+    type: http
+    seq: 1
+    description: Retrieve multiple songs by comma-separated IDs
+    tags:
+        - songs
+http:
+    method: GET
+    url: '{{baseUrl}}/api/songs/batch?ids=3IoDK8qI,5WXAlMNt&provider={{provider}}'
+    params:
+        - name: ids
+          value: 3IoDK8qI,5WXAlMNt
+          type: query
+          description: Comma-separated provider song IDs (1 to 50 IDs).
+        - name: provider
+          value: '{{provider}}'
+          type: query
+          description: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+settings:
+    encodeUrl: true
+    timeout: 0
+    followRedirects: true
+    maxRedirects: 5
+    forwardAuthorizationHeader: true
+docs: |
+    # Retrieve multiple songs by comma-separated IDs
+
+    `GET /api/songs/batch`
+
+    **Tags:** `songs`  
+    **Providers:** `saavn`, `gaana`, `qobuz`, `tidal`.
+
+    Fetches up to `50` comma-separated song IDs in a single call and returns `Song[]`. Validation rejects empty lists or more than 50 IDs (`400`).
+
+    ### Query Parameters
+    - `ids`: Comma-separated provider song IDs (1 to 50 IDs).
+    - `provider`: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+
+    ### Response
+    - **200 OK:** `{ "success": true, "data": ... }`
+    - **400 Bad Request:** `{ "statusCode": 400, "error": "Bad Request", "message": "Request validation failed", "issues": [...], "success": false }`
+    - **404 / 501 / 5xx:** `{ "statusCode": number, "error": string, "message": string, "success": false }`

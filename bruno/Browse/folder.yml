@@ -1,0 +1,13 @@
+info:
+    name: Browse
+    type: folder
+    seq: 10
+    description: Charts, trending feeds, new releases, genres, moods, radio stations, and shows.
+    tags:
+        - browse
+docs: |
+    # Browse
+
+    Editorial discovery endpoints including modules overview, trending content, charts, new releases, genres, moods, radio stations, top searches, and podcasts/shows.
+
+    Support varies by upstream provider; unsupported browse categories return HTTP `501 Not Implemented`.

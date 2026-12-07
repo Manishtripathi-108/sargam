@@ -1,0 +1,52 @@
+info:
+    name: Similar Artists
+    type: http
+    seq: 5
+    description: Retrieve similar artists
+    tags:
+        - artists
+http:
+    method: GET
+    url: '{{baseUrl}}/api/artists/3504998/similar?limit=10&provider={{provider}}'
+    params:
+        - name: limit
+          value: '10'
+          type: query
+          description: Items per page (`1`–`100`, integer). Server defaults to `10`.
+        - name: provider
+          value: '{{provider}}'
+          type: query
+          description: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+        - name: offset
+          value: '0'
+          type: query
+          disabled: true
+          description: Zero-based item offset (`>= 0`, safe integer). Server defaults to `0` and derives `page = Math.floor(offset / limit) + 1`.
+settings:
+    encodeUrl: true
+    timeout: 0
+    followRedirects: true
+    maxRedirects: 5
+    forwardAuthorizationHeader: true
+docs: |
+    # Retrieve similar artists
+
+    `GET /api/artists/:id/similar`
+
+    **Tags:** `artists`  
+    **Providers:** `saavn`, `gaana`, `qobuz`, `tidal`.
+
+    Returns `Paginated<Artist>` containing similar artists.
+
+    ### Path Parameters
+    - `:id` *(required)* — Seed artist ID or seokey.
+
+    ### Query Parameters
+    - `limit`: Items per page (`1`–`100`, integer). Server defaults to `10`.
+    - `provider`: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+    - `offset` *(optional, disabled by default)*: Zero-based item offset (`>= 0`, safe integer). Server defaults to `0` and derives `page = Math.floor(offset / limit) + 1`.
+
+    ### Response
+    - **200 OK:** `{ "success": true, "data": ... }`
+    - **400 Bad Request:** `{ "statusCode": 400, "error": "Bad Request", "message": "Request validation failed", "issues": [...], "success": false }`
+    - **404 / 501 / 5xx:** `{ "statusCode": number, "error": string, "message": string, "success": false }`

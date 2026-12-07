@@ -1,0 +1,63 @@
+info:
+    name: Artist Playlists
+    type: http
+    seq: 6
+    description: Retrieve artist playlists
+    tags:
+        - artists
+http:
+    method: GET
+    url: '{{baseUrl}}/api/artists/459320/playlists?limit=10&offset=0&provider={{provider}}'
+    params:
+        - name: limit
+          value: '10'
+          type: query
+          description: Items per page (`1`–`100`, integer). Server defaults to `10`.
+        - name: offset
+          value: '0'
+          type: query
+          description: Zero-based item offset (`>= 0`, safe integer). Server defaults to `0` and derives `page = Math.floor(offset / limit) + 1`.
+        - name: provider
+          value: '{{provider}}'
+          type: query
+          description: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+        - name: sortBy
+          value: popularity
+          type: query
+          disabled: true
+          description: 'Sort field (`popularity`, `alphabetical`, `latest`). Note: Gaana does not support `alphabetical`. Defaults to `popularity`.'
+        - name: sortOrder
+          value: desc
+          type: query
+          disabled: true
+          description: Sort direction (`asc` or `desc`). Defaults to `desc`.
+settings:
+    encodeUrl: true
+    timeout: 0
+    followRedirects: true
+    maxRedirects: 5
+    forwardAuthorizationHeader: true
+docs: |
+    # Retrieve artist playlists
+
+    `GET /api/artists/:id/playlists`
+
+    **Tags:** `artists`  
+    **Providers:** `saavn`, `gaana`, `qobuz`. (`tidal` returns `501`.)
+
+    Returns `Paginated<PlaylistBase>` associated with or featuring the artist. Validated with `listQuery`. Tidal returns `501`.
+
+    ### Path Parameters
+    - `:id` *(required)* — Provider artist ID or seokey.
+
+    ### Query Parameters
+    - `limit`: Items per page (`1`–`100`, integer). Server defaults to `10`.
+    - `offset`: Zero-based item offset (`>= 0`, safe integer). Server defaults to `0` and derives `page = Math.floor(offset / limit) + 1`.
+    - `provider`: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+    - `sortBy` *(optional, disabled by default)*: Sort field (`popularity`, `alphabetical`, `latest`). Note: Gaana does not support `alphabetical`. Defaults to `popularity`.
+    - `sortOrder` *(optional, disabled by default)*: Sort direction (`asc` or `desc`). Defaults to `desc`.
+
+    ### Response
+    - **200 OK:** `{ "success": true, "data": ... }`
+    - **400 Bad Request:** `{ "statusCode": 400, "error": "Bad Request", "message": "Request validation failed", "issues": [...], "success": false }`
+    - **404 / 501 / 5xx:** `{ "statusCode": number, "error": string, "message": string, "success": false }`

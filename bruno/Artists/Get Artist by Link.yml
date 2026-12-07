@@ -1,0 +1,43 @@
+info:
+    name: Get Artist by Link
+    type: http
+    seq: 1
+    description: Resolve artist by provider link
+    tags:
+        - artists
+http:
+    method: GET
+    url: '{{baseUrl}}/api/artists/resolve?link=https://www.jiosaavn.com/artist/arijit-singh-songs/LlRWpHzy3Hk_&provider={{provider}}'
+    params:
+        - name: link
+          value: https://www.jiosaavn.com/artist/arijit-singh-songs/LlRWpHzy3Hk_
+          type: query
+          description: Full provider URL for the target resource.
+        - name: provider
+          value: '{{provider}}'
+          type: query
+          description: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+settings:
+    encodeUrl: true
+    timeout: 0
+    followRedirects: true
+    maxRedirects: 5
+    forwardAuthorizationHeader: true
+docs: |
+    # Resolve artist by provider link
+
+    `GET /api/artists/resolve`
+
+    **Tags:** `artists`  
+    **Providers:** `saavn`, `gaana`, `qobuz`, `tidal`.
+
+    Resolves a provider artist URL to the unified `Artist` profile.
+
+    ### Query Parameters
+    - `link`: Full provider URL for the target resource.
+    - `provider`: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+
+    ### Response
+    - **200 OK:** `{ "success": true, "data": ... }`
+    - **400 Bad Request:** `{ "statusCode": 400, "error": "Bad Request", "message": "Request validation failed", "issues": [...], "success": false }`
+    - **404 / 501 / 5xx:** `{ "statusCode": number, "error": string, "message": string, "success": false }`

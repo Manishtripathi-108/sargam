@@ -1,110 +1,85 @@
-import type { GaanaSearchResponse, GlobalSearchResponse } from '../../types/gaana';
+import type {
+    GlobalSearchResult,
+    SearchAlbum,
+    SearchArtist,
+    SearchParams,
+    SearchPlaylist,
+    SearchSong,
+} from '../../types/core/search.model';
+import type {
+    GaanaSearchAlbumItem,
+    GaanaSearchArtistItem,
+    GaanaSearchPlaylistItem,
+    GaanaSearchResponse,
+    GaanaSearchTrackItem,
+    GlobalSearchResponse,
+} from '../../types/gaana';
 import { assertData } from '../../utils/error.utils';
-import { normalizePagination } from '../../utils/pagination.utils';
 import { gaanaClient } from './gaana.client';
+import { mapGlobalSearch, mapSearchAlbums, mapSearchArtists, mapSearchPlaylists, mapSearchSongs } from './gaana.mapper';
 import GAANA_ROUTES from './gaana.routes';
 
-type SearchParams = {
-    query: string;
-    limit: number;
-    offset: number;
-};
-
-export async function all(p: SearchParams) {
-    const { page, limit } = normalizePagination(p.limit, p.offset);
-
+export async function all(p: SearchParams): Promise<GlobalSearchResult> {
     const res = await gaanaClient.post<GlobalSearchResponse>('/', null, {
         params: {
-            type: GAANA_ROUTES.SEARCH.ALL,
+            type: GAANA_ROUTES.WEB.SEARCH,
             keyword: p.query,
-            page: page - 1,
         },
     });
 
-    const data = assertData(res.data, 'No results found', (): boolean => {
-        const groups = res.data?.gr;
-        return !Array.isArray(groups) || !groups[0]?.gd;
+    const data = assertData(res.data, '[Gaana] No results found', (d): boolean => {
+        const groups = d.gr;
+        return !Array.isArray(groups) || groups.every((g) => !Array.isArray(g.gd) || g.gd.length === 0);
     });
 
-    return data.gr[0].gd.slice(0, limit);
+    return mapGlobalSearch(data);
 }
 
-export async function songs(p: SearchParams) {
-    const { page, limit } = normalizePagination(p.limit, p.offset);
-
+async function fetchSearchSection<T>(
+    query: string,
+    secType: 'track' | 'album' | 'artist' | 'playlist',
+    expectedTy: 'Track' | 'Album' | 'Artist' | 'Playlist',
+    notFoundMessage: string
+): Promise<T[]> {
     const res = await gaanaClient.post<GaanaSearchResponse>('/', null, {
         params: {
-            type: GAANA_ROUTES.SEARCH.SONGS,
-            secType: 'track',
-            keyword: p.query,
-            page: page - 1,
+            type: GAANA_ROUTES.WEB.SEARCH,
+            secType,
+            keyword: query,
         },
     });
 
-    const data = assertData(res.data, 'No songs found', (): boolean => {
-        const groups = res.data?.gr;
-        return !Array.isArray(groups) || !groups[0]?.gd;
-    });
-
-    return data.gr[0].gd.slice(0, limit);
+    const data = assertData(res.data, notFoundMessage, (d) => !Array.isArray(d.gr) || d.gr.length === 0);
+    const group = data.gr.find((g) => g.ty === expectedTy) ?? data.gr[0];
+    return assertData(group?.gd, notFoundMessage) as T[];
 }
 
-export async function albums(p: SearchParams) {
-    const { page, limit } = normalizePagination(p.limit, p.offset);
-
-    const res = await gaanaClient.post<GaanaSearchResponse>('/', null, {
-        params: {
-            type: GAANA_ROUTES.SEARCH.ALBUMS,
-            secType: 'album',
-            keyword: p.query,
-            page: page - 1,
-        },
-    });
-
-    const data = assertData(res.data, 'No albums found', (): boolean => {
-        const groups = res.data?.gr;
-        return !Array.isArray(groups) || !groups[0]?.gd;
-    });
-
-    return data.gr[0].gd.slice(0, limit);
+export async function songs(p: SearchParams): Promise<SearchSong> {
+    const items = await fetchSearchSection<GaanaSearchTrackItem>(p.query, 'track', 'Track', '[Gaana] No songs found');
+    return mapSearchSongs(items);
 }
 
-export async function artists(p: SearchParams) {
-    const { page, limit } = normalizePagination(p.limit, p.offset);
-
-    const res = await gaanaClient.post<GaanaSearchResponse>('/', null, {
-        params: {
-            type: GAANA_ROUTES.SEARCH.ARTISTS,
-            secType: 'artist',
-            keyword: p.query,
-            page: page - 1,
-        },
-    });
-
-    const data = assertData(res.data, 'No artists found', (): boolean => {
-        const groups = res.data?.gr;
-        return !Array.isArray(groups) || !groups[0]?.gd;
-    });
-
-    return data.gr[0].gd.slice(0, limit);
+export async function albums(p: SearchParams): Promise<SearchAlbum> {
+    const items = await fetchSearchSection<GaanaSearchAlbumItem>(p.query, 'album', 'Album', '[Gaana] No albums found');
+    return mapSearchAlbums(items);
 }
 
-export async function playlists(p: SearchParams) {
-    const { page, limit } = normalizePagination(p.limit, p.offset);
+export async function artists(p: SearchParams): Promise<SearchArtist> {
+    const items = await fetchSearchSection<GaanaSearchArtistItem>(
+        p.query,
+        'artist',
+        'Artist',
+        '[Gaana] No artists found'
+    );
+    return mapSearchArtists(items);
+}
 
-    const res = await gaanaClient.post<GaanaSearchResponse>('/', null, {
-        params: {
-            type: GAANA_ROUTES.SEARCH.PLAYLISTS,
-            secType: 'playlist',
-            keyword: p.query,
-            page: page - 1,
-        },
-    });
-
-    const data = assertData(res.data, 'No playlists found', (): boolean => {
-        const groups = res.data?.gr;
-        return !Array.isArray(groups) || !groups[0]?.gd;
-    });
-
-    return data.gr[0].gd.slice(0, limit);
+export async function playlists(p: SearchParams): Promise<SearchPlaylist> {
+    const items = await fetchSearchSection<GaanaSearchPlaylistItem>(
+        p.query,
+        'playlist',
+        'Playlist',
+        '[Gaana] No playlists found'
+    );
+    return mapSearchPlaylists(items);
 }

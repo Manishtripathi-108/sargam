@@ -1,0 +1,15 @@
+info:
+    name: Playlists
+    type: folder
+    seq: 8
+    description: Playlist metadata, link resolution, tracks, and similar playlist recommendations.
+    tags:
+        - playlists
+docs: |
+    # Playlists
+
+    Playlist details, paginated tracklists, link resolution, and playlist suggestions.
+
+    ### Provider Notes
+    - **Resolve / Details / Songs:** `saavn`, `gaana`, `qobuz`, `tidal`
+    - **Playlist Suggestions:** `saavn` only (`gaana`, `qobuz`, `tidal` return `501`)

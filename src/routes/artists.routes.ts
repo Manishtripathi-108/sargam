@@ -1,23 +1,31 @@
-import { getArtistAlbums, getArtistById, getArtistByLink, getArtistSongs } from '../services/artist.service';
-import { idOrLinkWithProvider, idParam, listQuery, providerQuery } from '../validators/common.validators';
+import {
+    getArtistAlbums,
+    getArtistById,
+    getArtistByLink,
+    getArtistPlaylists,
+    getArtistRadio,
+    getArtistSongs,
+    getSimilarArtists,
+} from '../services/artist.service';
+import { idParam, linkQuery, listQuery, paginatedProviderQuery, providerQuery } from '../validators/common.validators';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 
-const artistRoutes: FastifyPluginAsync = async (app) => {
+const artistsRoutes: FastifyPluginAsync = async (app) => {
     const api = app.withTypeProvider<ZodTypeProvider>();
 
     api.get(
-        '/artists',
+        '/artists/resolve',
         {
             schema: {
-                querystring: idOrLinkWithProvider,
+                querystring: linkQuery,
                 tags: ['artists'],
-                summary: 'Retrieve artist by id or link',
+                summary: 'Resolve artist by provider link',
             },
         },
         async (req) => {
-            const { id, link, provider } = req.query;
-            return link ? getArtistByLink(link, { provider }) : getArtistById(id!, { provider });
+            const { link, provider } = req.query;
+            return getArtistByLink(link, { provider });
         }
     );
 
@@ -28,10 +36,14 @@ const artistRoutes: FastifyPluginAsync = async (app) => {
                 params: idParam,
                 querystring: providerQuery,
                 tags: ['artists'],
-                summary: 'Retrieve artist by id',
+                summary: 'Retrieve artist by ID',
             },
         },
-        async (req) => getArtistById(req.params.id, { provider: req.query.provider })
+        async (req) => {
+            const { id } = req.params;
+            const { provider } = req.query;
+            return getArtistById(id, { provider });
+        }
     );
 
     api.get(
@@ -44,12 +56,11 @@ const artistRoutes: FastifyPluginAsync = async (app) => {
                 summary: 'Retrieve artist songs',
             },
         },
-        async (req) =>
-            getArtistSongs({
-                id: req.params.id,
-                ...req.query,
-                opts: { provider: req.query.provider },
-            })
+        async (req) => {
+            const { id } = req.params;
+            const { provider, ...query } = req.query;
+            return getArtistSongs({ id, ...query, opts: { provider } });
+        }
     );
 
     api.get(
@@ -62,13 +73,63 @@ const artistRoutes: FastifyPluginAsync = async (app) => {
                 summary: 'Retrieve artist albums',
             },
         },
-        async (req) =>
-            getArtistAlbums({
-                id: req.params.id,
-                ...req.query,
-                opts: { provider: req.query.provider },
-            })
+        async (req) => {
+            const { id } = req.params;
+            const { provider, ...query } = req.query;
+            return getArtistAlbums({ id, ...query, opts: { provider } });
+        }
+    );
+
+    api.get(
+        '/artists/:id/similar',
+        {
+            schema: {
+                params: idParam,
+                querystring: paginatedProviderQuery,
+                tags: ['artists'],
+                summary: 'Retrieve similar artists',
+            },
+        },
+        async (req) => {
+            const { id } = req.params;
+            const { provider, ...query } = req.query;
+            return getSimilarArtists({ id, ...query, opts: { provider } });
+        }
+    );
+
+    api.get(
+        '/artists/:id/playlists',
+        {
+            schema: {
+                params: idParam,
+                querystring: listQuery,
+                tags: ['artists'],
+                summary: 'Retrieve artist playlists',
+            },
+        },
+        async (req) => {
+            const { id } = req.params;
+            const { provider, ...query } = req.query;
+            return getArtistPlaylists({ id, ...query, opts: { provider } });
+        }
+    );
+
+    api.get(
+        '/artists/:id/radio',
+        {
+            schema: {
+                params: idParam,
+                querystring: paginatedProviderQuery,
+                tags: ['artists'],
+                summary: 'Retrieve artist radio songs',
+            },
+        },
+        async (req) => {
+            const { id } = req.params;
+            const { provider, ...query } = req.query;
+            return getArtistRadio({ id, ...query, opts: { provider } });
+        }
     );
 };
 
-export default artistRoutes;
+export default artistsRoutes;

@@ -1,0 +1,51 @@
+info:
+    name: Playlist Suggestions
+    type: http
+    seq: 4
+    description: Retrieve playlist suggestions
+    tags:
+        - playlists
+http:
+    method: GET
+    url: '{{baseUrl}}/api/playlists/932189657/suggestions?limit=10&offset=0&provider={{provider}}'
+    params:
+        - name: limit
+          value: '10'
+          type: query
+          description: Items per page (`1`–`100`, integer). Server defaults to `10`.
+        - name: offset
+          value: '0'
+          type: query
+          description: Zero-based item offset (`>= 0`, safe integer). Server defaults to `0` and derives `page = Math.floor(offset / limit) + 1`.
+        - name: provider
+          value: '{{provider}}'
+          type: query
+          description: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+settings:
+    encodeUrl: true
+    timeout: 0
+    followRedirects: true
+    maxRedirects: 5
+    forwardAuthorizationHeader: true
+docs: |
+    # Retrieve playlist suggestions
+
+    `GET /api/playlists/:id/suggestions`
+
+    **Tags:** `playlists`  
+    **Providers:** `saavn` only. (`gaana`, `qobuz`, `tidal` return `501`.)
+
+    Returns `Paginated<PlaylistBase>` with recommended similar playlists.
+
+    ### Path Parameters
+    - `:id` *(required)* — Seed playlist ID.
+
+    ### Query Parameters
+    - `limit`: Items per page (`1`–`100`, integer). Server defaults to `10`.
+    - `offset`: Zero-based item offset (`>= 0`, safe integer). Server defaults to `0` and derives `page = Math.floor(offset / limit) + 1`.
+    - `provider`: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+
+    ### Response
+    - **200 OK:** `{ "success": true, "data": ... }`
+    - **400 Bad Request:** `{ "statusCode": 400, "error": "Bad Request", "message": "Request validation failed", "issues": [...], "success": false }`
+    - **404 / 501 / 5xx:** `{ "statusCode": number, "error": string, "message": string, "success": false }`

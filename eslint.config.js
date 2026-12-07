@@ -5,7 +5,15 @@ import globals from 'globals';
 
 export default [
     {
-        ignores: ['dist/**', 'node_modules/**', 'src/generated/**'],
+        ignores: [
+            'dist/**',
+            'node_modules/**',
+            'tsdown.config.ts',
+            '.agents/**',
+            '.claude/**',
+            '.cursor/**',
+            '.devin/**',
+        ],
     },
     js.configs.recommended,
     {

@@ -1,27 +1,17 @@
-import type { Album } from '../types/core/album.model';
-import { AppError, wrapError } from '../utils/error.utils';
-import { resolveProvider, type ServiceOptions } from '../utils/provider.utils';
+import { resolveProvider, type PaginationInput, type ServiceOptions } from '../providers';
+import { executeProvider } from '../utils/error.utils';
 
-export async function getAlbumById(id: string, opts: ServiceOptions): Promise<Album> {
-    if (!id) {
-        throw new AppError('Album id is required', 400);
-    }
+export const getAlbumById = (id: string, opts: ServiceOptions) =>
+    executeProvider(() => resolveProvider(opts).albums.getById(id), 'Failed to fetch album');
 
-    try {
-        return await resolveProvider(opts).albums.getById(id);
-    } catch (err) {
-        return wrapError(err, 'Failed to fetch album', 500);
-    }
-}
+export const getAlbumByLink = (link: string, opts: ServiceOptions) =>
+    executeProvider(() => resolveProvider(opts).albums.getByLink(link), 'Failed to fetch album');
 
-export async function getAlbumByLink(link: string, opts: ServiceOptions): Promise<Album> {
-    if (!link) {
-        throw new AppError('Album link is required', 400);
-    }
+export const getAlbumSongs = (params: PaginationInput & { opts: ServiceOptions }) =>
+    executeProvider(() => resolveProvider(params.opts).albums.getSongs(params), 'Failed to fetch album songs');
 
-    try {
-        return await resolveProvider(opts).albums.getByLink(link);
-    } catch (err) {
-        return wrapError(err, 'Failed to fetch album', 500);
-    }
-}
+export const getAlbumSuggestions = (params: PaginationInput & { opts: ServiceOptions }) =>
+    executeProvider(
+        () => resolveProvider(params.opts).albums.getSuggestions(params),
+        'Failed to fetch album suggestions'
+    );

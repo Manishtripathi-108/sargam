@@ -1,0 +1,61 @@
+info:
+    name: Artist Songs
+    type: http
+    seq: 3
+    description: Retrieve artist songs
+    tags:
+        - artists
+http:
+    method: GET
+    url: '{{baseUrl}}/api/artists/459320/songs?limit=10&offset=0&sortBy=popularity&sortOrder=desc&provider={{provider}}'
+    params:
+        - name: limit
+          value: '10'
+          type: query
+          description: Items per page (`1`–`100`, integer). Server defaults to `10`.
+        - name: offset
+          value: '0'
+          type: query
+          description: Zero-based item offset (`>= 0`, safe integer). Server defaults to `0` and derives `page = Math.floor(offset / limit) + 1`.
+        - name: sortBy
+          value: popularity
+          type: query
+          description: 'Sort field (`popularity`, `alphabetical`, `latest`). Note: Gaana does not support `alphabetical`. Defaults to `popularity`.'
+        - name: sortOrder
+          value: desc
+          type: query
+          description: Sort direction (`asc` or `desc`). Defaults to `desc`.
+        - name: provider
+          value: '{{provider}}'
+          type: query
+          description: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+settings:
+    encodeUrl: true
+    timeout: 0
+    followRedirects: true
+    maxRedirects: 5
+    forwardAuthorizationHeader: true
+docs: |
+    # Retrieve artist songs
+
+    `GET /api/artists/:id/songs`
+
+    **Tags:** `artists`  
+    **Providers:** `saavn`, `gaana`, `qobuz`, `tidal`.
+
+    Returns paginated `Paginated<Song>` for the artist. Supports `sortBy` (`popularity`, `alphabetical`, `latest`) and `sortOrder` (`asc`, `desc`). Note: Gaana throws `400` if `sortBy=alphabetical`.
+
+    ### Path Parameters
+    - `:id` *(required)* — Provider artist ID or seokey.
+
+    ### Query Parameters
+    - `limit`: Items per page (`1`–`100`, integer). Server defaults to `10`.
+    - `offset`: Zero-based item offset (`>= 0`, safe integer). Server defaults to `0` and derives `page = Math.floor(offset / limit) + 1`.
+    - `sortBy`: Sort field (`popularity`, `alphabetical`, `latest`). Note: Gaana does not support `alphabetical`. Defaults to `popularity`.
+    - `sortOrder`: Sort direction (`asc` or `desc`). Defaults to `desc`.
+    - `provider`: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+
+    ### Response
+    - **200 OK:** `{ "success": true, "data": ... }`
+    - **400 Bad Request:** `{ "statusCode": 400, "error": "Bad Request", "message": "Request validation failed", "issues": [...], "success": false }`
+    - **404 / 501 / 5xx:** `{ "statusCode": number, "error": string, "message": string, "success": false }`

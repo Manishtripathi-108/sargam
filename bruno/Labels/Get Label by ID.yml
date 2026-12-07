@@ -1,0 +1,41 @@
+info:
+    name: Get Label by ID
+    type: http
+    seq: 1
+    description: Retrieve label by ID
+    tags:
+        - labels
+http:
+    method: GET
+    url: '{{baseUrl}}/api/labels/6DLuXO3VoTo_?provider={{provider}}'
+    params:
+        - name: provider
+          value: '{{provider}}'
+          type: query
+          description: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+settings:
+    encodeUrl: true
+    timeout: 0
+    followRedirects: true
+    maxRedirects: 5
+    forwardAuthorizationHeader: true
+docs: |
+    # Retrieve label by ID
+
+    `GET /api/labels/:id`
+
+    **Tags:** `labels`  
+    **Providers:** `saavn`, `qobuz`. (`gaana` and `tidal` return `501`.)
+
+    Fetches record label metadata and overview releases.
+
+    ### Path Parameters
+    - `:id` *(required)* — Record label token or ID.
+
+    ### Query Parameters
+    - `provider`: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+
+    ### Response
+    - **200 OK:** `{ "success": true, "data": ... }`
+    - **400 Bad Request:** `{ "statusCode": 400, "error": "Bad Request", "message": "Request validation failed", "issues": [...], "success": false }`
+    - **404 / 501 / 5xx:** `{ "statusCode": number, "error": string, "message": string, "success": false }`

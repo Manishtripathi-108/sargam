@@ -1,0 +1,41 @@
+info:
+    name: Song Lyrics
+    type: http
+    seq: 7
+    description: Retrieve song lyrics
+    tags:
+        - songs
+http:
+    method: GET
+    url: '{{baseUrl}}/api/songs/3IoDK8qI/lyrics?provider={{provider}}'
+    params:
+        - name: provider
+          value: '{{provider}}'
+          type: query
+          description: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+settings:
+    encodeUrl: true
+    timeout: 0
+    followRedirects: true
+    maxRedirects: 5
+    forwardAuthorizationHeader: true
+docs: |
+    # Retrieve song lyrics
+
+    `GET /api/songs/:id/lyrics`
+
+    **Tags:** `songs`  
+    **Providers:** `saavn`, `gaana`. (`qobuz` and `tidal` return `501`.)
+
+    Returns `SongLyrics` (`lyrics`, `synced` / LRC lines when available, `copyright`). Qobuz and Tidal return `501`.
+
+    ### Path Parameters
+    - `:id` *(required)* — Track ID or seokey.
+
+    ### Query Parameters
+    - `provider`: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+
+    ### Response
+    - **200 OK:** `{ "success": true, "data": ... }`
+    - **400 Bad Request:** `{ "statusCode": 400, "error": "Bad Request", "message": "Request validation failed", "issues": [...], "success": false }`
+    - **404 / 501 / 5xx:** `{ "statusCode": number, "error": string, "message": string, "success": false }`

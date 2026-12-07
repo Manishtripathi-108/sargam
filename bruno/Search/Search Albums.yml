@@ -1,0 +1,53 @@
+info:
+    name: Search Albums
+    type: http
+    seq: 3
+    description: Search albums
+    tags:
+        - search
+http:
+    method: GET
+    url: '{{baseUrl}}/api/search/albums?q=aashiqui 2&limit=10&offset=0&provider={{provider}}'
+    params:
+        - name: q
+          value: aashiqui 2
+          type: query
+          description: Non-empty search query string.
+        - name: limit
+          value: '10'
+          type: query
+          description: Items per page (`1`–`100`, integer). Server defaults to `10`.
+        - name: offset
+          value: '0'
+          type: query
+          description: Zero-based item offset (`>= 0`, safe integer). Server defaults to `0` and derives `page = Math.floor(offset / limit) + 1`.
+        - name: provider
+          value: '{{provider}}'
+          type: query
+          description: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+settings:
+    encodeUrl: true
+    timeout: 0
+    followRedirects: true
+    maxRedirects: 5
+    forwardAuthorizationHeader: true
+docs: |
+    # Search albums
+
+    `GET /api/search/albums`
+
+    **Tags:** `search`  
+    **Providers:** `saavn`, `gaana`, `qobuz`, `tidal`.
+
+    Searches albums matching `q`. Returns `SearchAlbum` with normalized artwork, artist credits, and release metadata.
+
+    ### Query Parameters
+    - `q`: Non-empty search query string.
+    - `limit`: Items per page (`1`–`100`, integer). Server defaults to `10`.
+    - `offset`: Zero-based item offset (`>= 0`, safe integer). Server defaults to `0` and derives `page = Math.floor(offset / limit) + 1`.
+    - `provider`: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+
+    ### Response
+    - **200 OK:** `{ "success": true, "data": ... }`
+    - **400 Bad Request:** `{ "statusCode": 400, "error": "Bad Request", "message": "Request validation failed", "issues": [...], "success": false }`
+    - **404 / 501 / 5xx:** `{ "statusCode": number, "error": string, "message": string, "success": false }`

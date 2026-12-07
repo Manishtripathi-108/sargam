@@ -1,0 +1,41 @@
+info:
+    name: Get Song by ID (path)
+    type: http
+    seq: 3
+    description: Retrieve song by ID
+    tags:
+        - songs
+http:
+    method: GET
+    url: '{{baseUrl}}/api/songs/3IoDK8qI?provider={{provider}}'
+    params:
+        - name: provider
+          value: '{{provider}}'
+          type: query
+          description: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+settings:
+    encodeUrl: true
+    timeout: 0
+    followRedirects: true
+    maxRedirects: 5
+    forwardAuthorizationHeader: true
+docs: |
+    # Retrieve song by ID
+
+    `GET /api/songs/:id`
+
+    **Tags:** `songs`  
+    **Providers:** `saavn`, `gaana`, `qobuz`, `tidal`.
+
+    Fetches full `Song` metadata by provider track ID/seokey.
+
+    ### Path Parameters
+    - `:id` *(required)* — Provider track ID or seokey (e.g., `3IoDK8qI` on Saavn).
+
+    ### Query Parameters
+    - `provider`: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+
+    ### Response
+    - **200 OK:** `{ "success": true, "data": ... }`
+    - **400 Bad Request:** `{ "statusCode": 400, "error": "Bad Request", "message": "Request validation failed", "issues": [...], "success": false }`
+    - **404 / 501 / 5xx:** `{ "statusCode": number, "error": string, "message": string, "success": false }`

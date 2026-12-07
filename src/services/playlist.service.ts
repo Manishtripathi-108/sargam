@@ -1,27 +1,17 @@
-import type { Playlist } from '../types/core/playlist.model';
-import { AppError, wrapError } from '../utils/error.utils';
-import { resolveProvider, type ServiceOptions } from '../utils/provider.utils';
+import { resolveProvider, type PaginationInput, type ServiceOptions } from '../providers';
+import { executeProvider } from '../utils/error.utils';
 
-export async function getPlaylistById(id: string, opts: ServiceOptions): Promise<Playlist> {
-    if (!id) {
-        throw new AppError('Playlist id is required', 400);
-    }
+export const getPlaylistById = (id: string, opts: ServiceOptions) =>
+    executeProvider(() => resolveProvider(opts).playlists.getById(id), 'Failed to fetch playlist');
 
-    try {
-        return await resolveProvider(opts).playlists.getById(id);
-    } catch (err) {
-        return wrapError(err, 'Failed to fetch playlist', 500);
-    }
-}
+export const getPlaylistByLink = (link: string, opts: ServiceOptions) =>
+    executeProvider(() => resolveProvider(opts).playlists.getByLink(link), 'Failed to fetch playlist');
 
-export async function getPlaylistByLink(link: string, opts: ServiceOptions): Promise<Playlist> {
-    if (!link) {
-        throw new AppError('Playlist link is required', 400);
-    }
+export const getPlaylistSongs = (params: PaginationInput & { opts: ServiceOptions }) =>
+    executeProvider(() => resolveProvider(params.opts).playlists.getSongs(params), 'Failed to fetch playlist songs');
 
-    try {
-        return await resolveProvider(opts).playlists.getByLink(link);
-    } catch (err) {
-        return wrapError(err, 'Failed to fetch playlist', 500);
-    }
-}
+export const getPlaylistSuggestions = (params: PaginationInput & { opts: ServiceOptions }) =>
+    executeProvider(
+        () => resolveProvider(params.opts).playlists.getSuggestions(params),
+        'Failed to fetch playlist suggestions'
+    );

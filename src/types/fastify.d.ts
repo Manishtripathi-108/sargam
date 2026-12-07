@@ -1,13 +1,8 @@
-import type { Services } from '../services/types';
-import type { PrismaClient } from '@prisma/client';
 import 'fastify';
 
 declare module 'fastify' {
-    interface FastifyInstance {
-        db: PrismaClient;
-        services: Services;
-    }
     interface FastifyReply {
+        /** Internal per-request flag set to `false` by `error-handler.ts` so `success.ts` skips wrapping errors. */
         success: boolean;
     }
 }

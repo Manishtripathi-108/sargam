@@ -1,5 +1,22 @@
-import { getSongById, getSongByLink, getSongsByIds, getSongSuggestions } from '../services/song.service';
-import { idOrLinkWithProvider, idParam, providerQuery, suggestionsQuery } from '../validators/common.validators';
+import {
+    getRelatedSongs,
+    getSongById,
+    getSongByLink,
+    getSongLyrics,
+    getSongsByIds,
+    getSongStream,
+    getSongStreams,
+    getSongSuggestions,
+} from '../services/song.service';
+import {
+    batchIdsQuery,
+    idParam,
+    linkQuery,
+    providerQuery,
+    songRelatedQuery,
+    streamQuery,
+    suggestionsQuery,
+} from '../validators/common.validators';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 
@@ -7,22 +24,32 @@ const songsRoutes: FastifyPluginAsync = async (app) => {
     const api = app.withTypeProvider<ZodTypeProvider>();
 
     api.get(
-        '/songs',
+        '/songs/batch',
         {
             schema: {
-                querystring: idOrLinkWithProvider,
+                querystring: batchIdsQuery,
                 tags: ['songs'],
+                summary: 'Retrieve multiple songs by comma-separated IDs',
             },
         },
         async (req) => {
-            const { id, ids, link, provider } = req.query;
-            if (ids) {
-                return getSongsByIds(ids, { provider });
-            } else if (link) {
-                return getSongByLink(link, { provider });
-            } else {
-                return getSongById(id!, { provider });
-            }
+            const { ids, provider } = req.query;
+            return getSongsByIds(ids, { provider });
+        }
+    );
+
+    api.get(
+        '/songs/resolve',
+        {
+            schema: {
+                querystring: linkQuery,
+                tags: ['songs'],
+                summary: 'Resolve song by provider link',
+            },
+        },
+        async (req) => {
+            const { link, provider } = req.query;
+            return getSongByLink(link, { provider });
         }
     );
 
@@ -33,9 +60,14 @@ const songsRoutes: FastifyPluginAsync = async (app) => {
                 params: idParam,
                 querystring: providerQuery,
                 tags: ['songs'],
+                summary: 'Retrieve song by ID',
             },
         },
-        async (req) => getSongById(req.params.id, { provider: req.query.provider })
+        async (req) => {
+            const { id } = req.params;
+            const { provider } = req.query;
+            return getSongById(id, { provider });
+        }
     );
 
     api.get(
@@ -43,11 +75,84 @@ const songsRoutes: FastifyPluginAsync = async (app) => {
         {
             schema: {
                 params: idParam,
-                querystring: suggestionsQuery.extend(providerQuery.shape),
+                querystring: suggestionsQuery,
                 tags: ['songs'],
+                summary: 'Retrieve similar/suggested songs',
             },
         },
-        async (req) => getSongSuggestions(req.params.id, req.query.limit, { provider: req.query.provider })
+        async (req) => {
+            const { id } = req.params;
+            const { provider, ...query } = req.query;
+            return getSongSuggestions({ id, ...query, opts: { provider } });
+        }
+    );
+
+    api.get(
+        '/songs/:id/stream',
+        {
+            schema: {
+                params: idParam,
+                querystring: streamQuery,
+                tags: ['songs'],
+                summary: 'Retrieve one selected stream for a song',
+            },
+        },
+        async (req) => {
+            const { id } = req.params;
+            const { provider, ...query } = req.query;
+            return getSongStream({ id, ...query, opts: { provider } });
+        }
+    );
+
+    api.get(
+        '/songs/:id/streams',
+        {
+            schema: {
+                params: idParam,
+                querystring: providerQuery,
+                tags: ['songs'],
+                summary: 'Retrieve all available stream qualities for a song',
+            },
+        },
+        async (req) => {
+            const { id } = req.params;
+            const { provider } = req.query;
+            return getSongStreams(id, { provider });
+        }
+    );
+
+    api.get(
+        '/songs/:id/lyrics',
+        {
+            schema: {
+                params: idParam,
+                querystring: providerQuery,
+                tags: ['songs'],
+                summary: 'Retrieve song lyrics',
+            },
+        },
+        async (req) => {
+            const { id } = req.params;
+            const { provider } = req.query;
+            return getSongLyrics(id, { provider });
+        }
+    );
+
+    api.get(
+        '/songs/:id/related',
+        {
+            schema: {
+                params: idParam,
+                querystring: songRelatedQuery,
+                tags: ['songs'],
+                summary: 'Retrieve related songs by same artist or actor',
+            },
+        },
+        async (req) => {
+            const { id } = req.params;
+            const { provider, ...query } = req.query;
+            return getRelatedSongs({ id, ...query, opts: { provider } });
+        }
     );
 };
 

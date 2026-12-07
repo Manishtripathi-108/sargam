@@ -1,0 +1,16 @@
+info:
+    name: Artists
+    type: folder
+    seq: 7
+    description: Artist profiles, top songs, discography, similar artists, playlists, and artist radio.
+    tags:
+        - artists
+docs: |
+    # Artists
+
+    Artist profiles, discographies, similar artists, featured playlists, and artist radio stations.
+
+    ### Provider Notes
+    - **Profile / Songs / Albums / Similar:** `saavn`, `gaana`, `qobuz`, `tidal` (Gaana rejects `sortBy=alphabetical` with `400`)
+    - **Artist Playlists:** `saavn`, `gaana`, `qobuz` (`tidal` returns `501`)
+    - **Artist Radio:** `saavn`, `tidal` (`gaana` and `qobuz` return `501`)

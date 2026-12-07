@@ -1,0 +1,41 @@
+info:
+    name: Get Album by ID (path)
+    type: http
+    seq: 2
+    description: Retrieve album by ID
+    tags:
+        - albums
+http:
+    method: GET
+    url: '{{baseUrl}}/api/albums/38682222?provider={{provider}}'
+    params:
+        - name: provider
+          value: '{{provider}}'
+          type: query
+          description: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+settings:
+    encodeUrl: true
+    timeout: 0
+    followRedirects: true
+    maxRedirects: 5
+    forwardAuthorizationHeader: true
+docs: |
+    # Retrieve album by ID
+
+    `GET /api/albums/:id`
+
+    **Tags:** `albums`  
+    **Providers:** `saavn`, `gaana`, `qobuz`, `tidal`.
+
+    Returns full `Album` metadata and track list.
+
+    ### Path Parameters
+    - `:id` *(required)* — Provider album ID or seokey.
+
+    ### Query Parameters
+    - `provider`: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+
+    ### Response
+    - **200 OK:** `{ "success": true, "data": ... }`
+    - **400 Bad Request:** `{ "statusCode": 400, "error": "Bad Request", "message": "Request validation failed", "issues": [...], "success": false }`
+    - **404 / 501 / 5xx:** `{ "statusCode": number, "error": string, "message": string, "success": false }`

@@ -2,38 +2,49 @@ import type { FastifyPluginAsync } from 'fastify';
 import fp from 'fastify-plugin';
 
 const successPlugin: FastifyPluginAsync = async (app) => {
-    // runtime decorator. keep type augmentation in your types file.
+    // * Matches FastifyReply.success module augmentation in `src/types/fastify.d.ts`.
     app.decorateReply('success', true);
 
-    // reset default for each incoming request
-    app.addHook('onRequest', (req, reply, done) => {
+    app.addHook('onRequest', (_req, reply, done) => {
         reply.success = true;
         done();
     });
 
-    // transform the payload just before serialization
     app.addHook('preSerialization', async (req, reply, payload) => {
         try {
-            // treat 2xx as success unless someone changed reply.success
-            const success = reply.statusCode >= 200 && reply.statusCode < 300 ? !!reply.success : false;
-
-            // helper to detect streams and buffers
-            const isBuffer = Buffer.isBuffer(payload);
-            const isStream = payload && typeof (payload as any).pipe === 'function';
-            const isPlainObject =
-                payload !== null && typeof payload === 'object' && !Array.isArray(payload) && !isBuffer && !isStream;
-
-            // If payload is a plain object merge top-level keys.
-            // We take care to ignore any success field from the payload.
-            if (isPlainObject) {
-                const { success: _ignored, ...rest } = payload as Record<string, unknown>;
-                return { success, ...rest };
+            // ! Skip wrapping error payloads, buffers, and streaming responses.
+            if (reply.statusCode >= 400 || !reply.success) {
+                return payload;
             }
 
-            // Arrays, buffers, streams, strings, numbers, null, etc
-            return { success, data: payload };
+            const isBuffer = Buffer.isBuffer(payload);
+            const isStream =
+                payload !== null &&
+                typeof payload === 'object' &&
+                'pipe' in payload &&
+                typeof (payload as { pipe?: unknown }).pipe === 'function';
+
+            if (isBuffer || isStream) {
+                return payload;
+            }
+
+            // * Avoid double-wrapping payloads already formatted as an envelope.
+            if (
+                payload !== null &&
+                typeof payload === 'object' &&
+                !Array.isArray(payload) &&
+                'success' in payload &&
+                'data' in payload
+            ) {
+                return payload;
+            }
+
+            return {
+                success: true,
+                data: payload,
+            };
         } catch (err) {
-            // never throw from hooks. log and return a minimal safe shape
+            // ! Never throw inside preSerialization hooks; fall back to a safe failure payload.
             app.log.debug({ err, url: req.url, method: req.method }, 'success-plugin:wrap-failed');
             return { success: false, data: payload };
         }

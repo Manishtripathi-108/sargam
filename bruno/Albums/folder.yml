@@ -1,0 +1,11 @@
+info:
+    name: Albums
+    type: folder
+    seq: 6
+    description: Album details, tracklists, link resolution, and album recommendations.
+    tags:
+        - albums
+docs: |
+    # Albums
+
+    Album metadata, paginated track lists, link resolution, and similar album recommendations across `saavn`, `gaana`, `qobuz`, and `tidal`.

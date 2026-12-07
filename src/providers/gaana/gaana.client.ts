@@ -1,33 +1,71 @@
-import { getBrowserHeaders } from '../../constants/user-agents.constants';
+import { createHttpClient } from '../../utils/http.utils';
 import GAANA_ROUTES from './gaana.routes';
-import axios from 'axios';
 
-export const gaanaClient = axios.create({
+const SHARED_GAANA_HEADERS = {
+    Origin: 'https://gaana.com',
+    Referer: 'https://gaana.com/',
+} as const;
+
+export const gaanaClient = createHttpClient({
     baseURL: GAANA_ROUTES.BASE,
     headers: {
-        Origin: 'https://gaana.com',
-        Referer: 'https://gaana.com/',
+        ...SHARED_GAANA_HEADERS,
         Connection: 'keep-alive',
         Host: 'gaana.com',
     },
+    params: {
+        country: 'IN',
+    },
 });
 
-gaanaClient.interceptors.request.use((config) => {
-    const browserHeaders = getBrowserHeaders({ include: config.headers });
-
-    if (config.headers) {
-        for (const [key, value] of Object.entries(browserHeaders)) {
-            if (value !== undefined) {
-                config.headers.set(key, value);
-            }
-        }
-    }
-
-    // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment
-    config.params = {
+export const gaanaV2Client = createHttpClient({
+    baseURL: GAANA_ROUTES.BASE_V2,
+    headers: {
+        ...SHARED_GAANA_HEADERS,
+        appVersion: 'V6',
+        devicetype: 'GaanaWebsiteApp',
+    },
+    params: {
         country: 'IN',
-        ...config.params,
-    };
+    },
+});
 
-    return config;
+export const gaanaRecClient = createHttpClient({
+    baseURL: GAANA_ROUTES.BASE_REC,
+    headers: {
+        ...SHARED_GAANA_HEADERS,
+        Accept: 'application/json',
+        deviceId: 'website',
+        deviceType: 'GaanaWapApp',
+        gaanaAppVersion: 'gaanaAndroid-8.60.2',
+    },
+});
+
+export const gaanaApiClient = createHttpClient({
+    baseURL: GAANA_ROUTES.BASE_API,
+    headers: {
+        ...SHARED_GAANA_HEADERS,
+        Accept: 'application/json',
+    },
+    params: {
+        request_type: 'web',
+        country: 'IN',
+    },
+});
+
+export const gaanaStreamClient = createHttpClient({
+    baseURL: GAANA_ROUTES.BASE_STREAM,
+    headers: {
+        ...SHARED_GAANA_HEADERS,
+        Accept: 'application/json, text/plain, */*',
+        'Content-Type': 'application/x-www-form-urlencoded',
+    },
+});
+
+export const gaanaCdnClient = createHttpClient({
+    baseURL: 'https://a10.gaanacdn.com',
+    headers: {
+        ...SHARED_GAANA_HEADERS,
+        Accept: 'text/plain, */*',
+    },
 });

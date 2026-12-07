@@ -9,6 +9,7 @@ dist/
 
 # Environment variables
 .env
+.vercel
 
-# Generated files
-/src/generated/prisma
+# Bruno environments
+bruno/environments/production.yml

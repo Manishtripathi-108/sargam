@@ -40,9 +40,9 @@ export type GaanaAlbumItem = {
     artist: GaanaAlbumArtist[];
     mobile: number;
     country: number;
-    month: number;
-    day: number;
-    year: number;
+    month?: number | string;
+    day?: number | string;
+    year?: number | string;
     status: string;
     album_id: string;
     release_date: string;
@@ -50,23 +50,29 @@ export type GaanaAlbumItem = {
     recordlevel: string;
     primaryartist: GaanaAlbumArtist[];
     gener?: GaanaGenre[];
-    trackids: string;
+    trackids: string | null;
     custom_artworks: GaanaCustomArtworks;
     favorite_count: string;
     premium_content: string;
-    user_favorite: number;
-    vendor: string;
-    cached: number;
+    user_favorite?: number | string;
+    user_rating?: number | string;
+    vendor?: string;
+    cached?: number;
     parental_warning: number;
     atw: string;
-    is_sponsored: number;
-    al_play_ct: string;
-    is_notification_subscribed: number;
-    detailed_description: string;
-    vendor_seokey: string;
-    vendor_name: string;
-    parent_vendor_seoKey: string;
-    parent_vendor_name: string;
+    is_sponsored?: number;
+    al_play_ct?: string;
+    is_notification_subscribed?: number;
+    detailed_description?: string;
+    vendor_seokey?: string;
+    vendor_name?: string;
+    parent_vendor_seoKey?: string;
+    parent_vendor_name?: string;
+};
+
+export type GaanaSimilarAlbumsResponse = {
+    album?: GaanaAlbumItem[];
+    count?: number | string;
 };
 
 /**

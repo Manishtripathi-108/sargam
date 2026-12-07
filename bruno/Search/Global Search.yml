@@ -1,0 +1,58 @@
+info:
+    name: Global Search
+    type: http
+    seq: 1
+    description: Global search
+    tags:
+        - search
+http:
+    method: GET
+    url: '{{baseUrl}}/api/search?q=arijit singh&type=all&limit=10&offset=0&provider={{provider}}'
+    params:
+        - name: q
+          value: arijit singh
+          type: query
+          description: Non-empty search query string.
+        - name: type
+          value: all
+          type: query
+          description: Filter entity type (`song`, `album`, `artist`, `playlist`, `all` on search; `song`, `album`, `playlist` on trending).
+        - name: limit
+          value: '10'
+          type: query
+          description: Items per page (`1`–`100`, integer). Server defaults to `10`.
+        - name: offset
+          value: '0'
+          type: query
+          description: Zero-based item offset (`>= 0`, safe integer). Server defaults to `0` and derives `page = Math.floor(offset / limit) + 1`.
+        - name: provider
+          value: '{{provider}}'
+          type: query
+          description: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+settings:
+    encodeUrl: true
+    timeout: 0
+    followRedirects: true
+    maxRedirects: 5
+    forwardAuthorizationHeader: true
+docs: |
+    # Global search
+
+    `GET /api/search`
+
+    **Tags:** `search`  
+    **Providers:** `saavn`, `gaana`, `qobuz`, `tidal`.
+
+    Searches across `songs`, `albums`, `artists`, and `playlists`. `type` accepts `song | album | artist | playlist | all` (defaults to `all`). Note: `saavn` returns top sections without server-side offset slicing; other providers respect `limit` and `offset`.
+
+    ### Query Parameters
+    - `q`: Non-empty search query string.
+    - `type`: Filter entity type (`song`, `album`, `artist`, `playlist`, `all` on search; `song`, `album`, `playlist` on trending).
+    - `limit`: Items per page (`1`–`100`, integer). Server defaults to `10`.
+    - `offset`: Zero-based item offset (`>= 0`, safe integer). Server defaults to `0` and derives `page = Math.floor(offset / limit) + 1`.
+    - `provider`: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+
+    ### Response
+    - **200 OK:** `{ "success": true, "data": ... }`
+    - **400 Bad Request:** `{ "statusCode": 400, "error": "Bad Request", "message": "Request validation failed", "issues": [...], "success": false }`
+    - **404 / 501 / 5xx:** `{ "statusCode": number, "error": string, "message": string, "success": false }`

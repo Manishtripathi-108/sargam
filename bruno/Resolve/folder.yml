@@ -1,0 +1,14 @@
+info:
+    name: Resolve
+    type: folder
+    seq: 3
+    description: Auto-detect provider and entity type from any supported streaming URL.
+    tags:
+        - resolve
+docs: |
+    # Resolve
+
+    Universal link resolver for JioSaavn, Gaana, Qobuz, and Tidal URLs.
+
+    - **Supported entity types:** `song`, `album`, `artist`, `playlist`, `label`
+    - **Auto-detection:** When `provider` or `type` are omitted, Sargam detects them directly from the URL domain and path structure.

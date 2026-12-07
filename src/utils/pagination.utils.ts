@@ -1,23 +1,6 @@
 import type { Paginated } from '../types/core/pagination.model';
 
 /**
- * Normalizes pagination parameters to safe values.
- * Ensures limit is between 1 and 100, and offset is non-negative.
- * @param limit - The requested limit of items per page.
- * @param offset - The requested offset.
- * @returns Normalized pagination parameters with page, limit, and offset.
- * @example
- * normalizePagination(10, 0) => { page: 1, limit: 10, offset: 0 }
- * normalizePagination(200, -5) => { page: 1, limit: 100, offset: 0 }
- */
-export const normalizePagination = (limit: number, offset: number) => {
-    const safeLimit = Math.max(1, Math.min(limit || 10, 100));
-    const safeOffset = Math.max(0, offset || 0);
-    const page = Math.floor(safeOffset / safeLimit) + 1;
-    return { page, limit: safeLimit, offset: safeOffset };
-};
-
-/**
  * Creates a Paginated response object from the given parameters.
  * @template T - The type of the items in the paginated response.
  * @param params - An object containing the items, total, offset, limit, and optional hasNext flag.

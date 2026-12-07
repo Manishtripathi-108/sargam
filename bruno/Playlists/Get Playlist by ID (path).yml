@@ -1,0 +1,41 @@
+info:
+    name: Get Playlist by ID (path)
+    type: http
+    seq: 2
+    description: Retrieve playlist by ID
+    tags:
+        - playlists
+http:
+    method: GET
+    url: '{{baseUrl}}/api/playlists/159144718?provider={{provider}}'
+    params:
+        - name: provider
+          value: '{{provider}}'
+          type: query
+          description: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+settings:
+    encodeUrl: true
+    timeout: 0
+    followRedirects: true
+    maxRedirects: 5
+    forwardAuthorizationHeader: true
+docs: |
+    # Retrieve playlist by ID
+
+    `GET /api/playlists/:id`
+
+    **Tags:** `playlists`  
+    **Providers:** `saavn`, `gaana`, `qobuz`, `tidal`.
+
+    Returns full `Playlist` details and initial track list.
+
+    ### Path Parameters
+    - `:id` *(required)* — Provider playlist ID or seokey.
+
+    ### Query Parameters
+    - `provider`: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+
+    ### Response
+    - **200 OK:** `{ "success": true, "data": ... }`
+    - **400 Bad Request:** `{ "statusCode": 400, "error": "Bad Request", "message": "Request validation failed", "issues": [...], "success": false }`
+    - **404 / 501 / 5xx:** `{ "statusCode": number, "error": string, "message": string, "success": false }`

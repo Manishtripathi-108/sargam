@@ -1,0 +1,50 @@
+info:
+    name: Resolve Link
+    type: http
+    seq: 1
+    description: Auto-detect and resolve any supported provider streaming URL
+    tags:
+        - resolve
+http:
+    method: GET
+    url: '{{baseUrl}}/api/resolve?link=https://www.jiosaavn.com/song/tum-hi-ho/EToxUyFpcwQ'
+    params:
+        - name: link
+          value: https://www.jiosaavn.com/song/tum-hi-ho/EToxUyFpcwQ
+          type: query
+          description: Full provider URL for the target resource.
+        - name: provider
+          value: '{{provider}}'
+          type: query
+          disabled: true
+          description: Optional provider override (`saavn`, `gaana`, `qobuz`, `tidal`). Auto-detected from URL if omitted.
+        - name: type
+          value: song
+          type: query
+          disabled: true
+          description: Optional entity type override (`song`, `album`, `artist`, `playlist`, `label`). Auto-detected from URL if omitted.
+settings:
+    encodeUrl: true
+    timeout: 0
+    followRedirects: true
+    maxRedirects: 5
+    forwardAuthorizationHeader: true
+docs: |
+    # Auto-detect and resolve any supported provider streaming URL
+
+    `GET /api/resolve`
+
+    **Tags:** `resolve`  
+    **Providers:** All (`saavn`, `gaana`, `qobuz`, `tidal`). Auto-detected from URL when `provider` is omitted.
+
+    Accepts `link` (required). Automatically infers the provider and entity (`song`, `album`, `artist`, `playlist`, or `label`) and returns the unified core model.
+
+    ### Query Parameters
+    - `link`: Full provider URL for the target resource.
+    - `provider` *(optional, disabled by default)*: Optional provider override (`saavn`, `gaana`, `qobuz`, `tidal`). Auto-detected from URL if omitted.
+    - `type` *(optional, disabled by default)*: Optional entity type override (`song`, `album`, `artist`, `playlist`, `label`). Auto-detected from URL if omitted.
+
+    ### Response
+    - **200 OK:** `{ "success": true, "data": ... }`
+    - **400 Bad Request:** `{ "statusCode": 400, "error": "Bad Request", "message": "Request validation failed", "issues": [...], "success": false }`
+    - **404 / 501 / 5xx:** `{ "statusCode": number, "error": string, "message": string, "success": false }`

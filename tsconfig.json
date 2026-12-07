@@ -9,7 +9,8 @@
         "rootDir": "src",
         "outDir": "dist",
         "esModuleInterop": true,
-        "noEmit": false,
+        "resolveJsonModule": true,
+        "noEmit": true,
         "noImplicitAny": true
     },
     "include": ["src/**/*"],

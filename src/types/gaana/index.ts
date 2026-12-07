@@ -5,6 +5,7 @@
 
 export type * from './album.response';
 export type * from './artist.response';
+export type * from './browse.response';
 export type * from './common.types';
 export type * from './playlist.response';
 export type * from './search.response';

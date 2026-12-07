@@ -1,0 +1,46 @@
+info:
+    name: Song Stream
+    type: http
+    seq: 5
+    description: Retrieve one selected stream for a song
+    tags:
+        - songs
+http:
+    method: GET
+    url: '{{baseUrl}}/api/songs/3IoDK8qI/stream?quality=high&provider={{provider}}'
+    params:
+        - name: quality
+          value: high
+          type: query
+          description: Preferred audio quality tier (`very_low`, `low`, `medium`, `high`, `lossless`, `hi_res`).
+        - name: provider
+          value: '{{provider}}'
+          type: query
+          description: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+settings:
+    encodeUrl: true
+    timeout: 0
+    followRedirects: true
+    maxRedirects: 5
+    forwardAuthorizationHeader: true
+docs: |
+    # Retrieve one selected stream for a song
+
+    `GET /api/songs/:id/stream`
+
+    **Tags:** `songs`  
+    **Providers:** `saavn`, `gaana`, `qobuz`. (`tidal` returns `501`.)
+
+    Resolves and decrypts/signs the best matching `StreamItem` for the requested `quality` tier (`very_low`, `low`, `medium`, `high`, `lossless`, `hi_res`). Tidal requires user subscription authentication and returns `501`.
+
+    ### Path Parameters
+    - `:id` *(required)* — Track ID or seokey.
+
+    ### Query Parameters
+    - `quality`: Preferred audio quality tier (`very_low`, `low`, `medium`, `high`, `lossless`, `hi_res`).
+    - `provider`: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+
+    ### Response
+    - **200 OK:** `{ "success": true, "data": ... }`
+    - **400 Bad Request:** `{ "statusCode": 400, "error": "Bad Request", "message": "Request validation failed", "issues": [...], "success": false }`
+    - **404 / 501 / 5xx:** `{ "statusCode": number, "error": string, "message": string, "success": false }`

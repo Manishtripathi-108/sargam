@@ -1,0 +1,17 @@
+info:
+    name: Songs
+    type: folder
+    seq: 5
+    description: Track metadata, batch lookup, stream URLs, lyrics, suggestions, and related tracks.
+    tags:
+        - songs
+docs: |
+    # Songs
+
+    Song lookup, audio stream resolution, lyrics, radio suggestions, and artist/actor-related tracks.
+
+    ### Provider Notes
+    - **Metadata / Batch / Resolve / Suggestions:** `saavn`, `gaana`, `qobuz`, `tidal`
+    - **Stream URLs (`/stream`, `/streams`):** `saavn`, `gaana`, `qobuz` (`tidal` returns `501`)
+    - **Lyrics (`/lyrics`):** `saavn`, `gaana` (`qobuz` and `tidal` return `501`)
+    - **Related (`/related`):** `by=artist` works across all 4 providers; `by=actor` is `saavn`-only (`501` elsewhere)

@@ -161,3 +161,22 @@ export type GaanaSongLyricsResponse = {
     language: string;
     user_token_status: string;
 };
+
+export type GaanaLyricsUrlResponse = {
+    lyrics_url?: string;
+    lyrics_type?: string;
+    user_token_status?: string;
+};
+
+export type GaanaStreamUrlResponse = {
+    api_status?: string;
+    message?: string;
+    statusCode?: number;
+    data?: {
+        stream_path?: string;
+        stream_server?: string;
+        bit_rate?: string;
+        track_format?: string;
+        status?: number;
+    };
+};

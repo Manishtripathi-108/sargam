@@ -1,7 +1,9 @@
 /**
  * Gaana Artist Response Types
  */
-import type { GaanaArtistBase, GaanaLoudness, GaanaRole } from './common.types';
+import type { GaanaAlbumItem } from './album.response';
+import type { GaanaArtistBase, GaanaGenre, GaanaLoudness, GaanaRole } from './common.types';
+import type { GaanaSongItem } from './song.response';
 
 /**
  * Artist detail response from Gaana API
@@ -14,30 +16,58 @@ export type GaanaArtistResponse = {
 };
 
 /**
+ * Legacy api.gaana.com artist list / similar artists response
+ */
+export type GaanaApiArtistListResponse = {
+    artist?: GaanaArtistItem[];
+    count?: number | string;
+};
+
+/**
+ * Legacy api.gaana.com artist tracks response
+ */
+export type GaanaApiArtistTracksResponse = {
+    tracks?: GaanaSongItem[];
+    count?: number | string;
+    status?: number;
+};
+
+/**
+ * Legacy api.gaana.com artist albums response
+ */
+export type GaanaApiArtistAlbumsResponse = {
+    album?: GaanaAlbumItem[];
+    count?: number | string;
+    status?: number;
+};
+
+/**
  * Complete artist details
  */
 export type GaanaArtistItem = GaanaArtistBase & {
-    isWebp: number;
-    popularity: number;
-    rating: string;
-    songs: string;
-    albums: string;
-    artwork: string;
-    artwork_175x175: string;
-    user_favorite: number;
-    user_rating: number;
-    meta_title: string;
-    meta_description: string;
-    meta_keywords: string;
-    meta_h1_tag: string;
-    desc: string;
-    cached: number;
-    episodes: string;
-    podcasts: string;
-    atw: string;
-    favorite_count: string;
-    artwork_bio: string;
-    roles: GaanaRole[];
+    isWebp?: number;
+    popularity?: number;
+    rating?: string;
+    songs?: string;
+    albums?: string;
+    artwork?: string;
+    artwork_175x175?: string;
+    user_favorite?: number;
+    user_rating?: number;
+    meta_title?: string;
+    meta_description?: string;
+    meta_keywords?: string;
+    meta_h1_tag?: string;
+    desc?: string | null;
+    description?: string | null;
+    cached?: number;
+    episodes?: string;
+    podcasts?: string;
+    atw?: string;
+    favorite_count?: string;
+    artwork_bio?: string;
+    roles?: GaanaRole[];
+    gener?: GaanaGenre[];
 };
 
 /**

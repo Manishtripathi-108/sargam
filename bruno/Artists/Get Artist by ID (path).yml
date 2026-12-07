@@ -1,0 +1,41 @@
+info:
+    name: Get Artist by ID (path)
+    type: http
+    seq: 2
+    description: Retrieve artist by ID
+    tags:
+        - artists
+http:
+    method: GET
+    url: '{{baseUrl}}/api/artists/459320?provider={{provider}}'
+    params:
+        - name: provider
+          value: '{{provider}}'
+          type: query
+          description: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+settings:
+    encodeUrl: true
+    timeout: 0
+    followRedirects: true
+    maxRedirects: 5
+    forwardAuthorizationHeader: true
+docs: |
+    # Retrieve artist by ID
+
+    `GET /api/artists/:id`
+
+    **Tags:** `artists`  
+    **Providers:** `saavn`, `gaana`, `qobuz`, `tidal`.
+
+    Returns normalized `Artist` metadata, follower/fan counts, images, and bio where available.
+
+    ### Path Parameters
+    - `:id` *(required)* — Provider artist ID or seokey.
+
+    ### Query Parameters
+    - `provider`: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+
+    ### Response
+    - **200 OK:** `{ "success": true, "data": ... }`
+    - **400 Bad Request:** `{ "statusCode": 400, "error": "Bad Request", "message": "Request validation failed", "issues": [...], "success": false }`
+    - **404 / 501 / 5xx:** `{ "statusCode": number, "error": string, "message": string, "success": false }`

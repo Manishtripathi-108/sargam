@@ -1,5 +1,5 @@
-import { getAlbumById, getAlbumByLink } from '../services/album.service';
-import { idOrLinkWithProvider, idParam, providerQuery } from '../validators/common.validators';
+import { getAlbumById, getAlbumByLink, getAlbumSongs, getAlbumSuggestions } from '../services/album.service';
+import { idParam, linkQuery, paginatedProviderQuery, providerQuery } from '../validators/common.validators';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 
@@ -7,17 +7,17 @@ const albumsRoutes: FastifyPluginAsync = async (app) => {
     const api = app.withTypeProvider<ZodTypeProvider>();
 
     api.get(
-        '/albums',
+        '/albums/resolve',
         {
             schema: {
-                querystring: idOrLinkWithProvider,
+                querystring: linkQuery,
                 tags: ['albums'],
-                summary: 'Retrieve album by id or link',
+                summary: 'Resolve album by provider link',
             },
         },
         async (req) => {
-            const { id, link, provider } = req.query;
-            return link ? getAlbumByLink(link, { provider }) : getAlbumById(id!, { provider });
+            const { link, provider } = req.query;
+            return getAlbumByLink(link, { provider });
         }
     );
 
@@ -28,10 +28,48 @@ const albumsRoutes: FastifyPluginAsync = async (app) => {
                 params: idParam,
                 querystring: providerQuery,
                 tags: ['albums'],
-                summary: 'Retrieve album by id',
+                summary: 'Retrieve album by ID',
             },
         },
-        async (req) => getAlbumById(req.params.id, { provider: req.query.provider })
+        async (req) => {
+            const { id } = req.params;
+            const { provider } = req.query;
+            return getAlbumById(id, { provider });
+        }
+    );
+
+    api.get(
+        '/albums/:id/songs',
+        {
+            schema: {
+                params: idParam,
+                querystring: paginatedProviderQuery,
+                tags: ['albums'],
+                summary: 'Retrieve album songs',
+            },
+        },
+        async (req) => {
+            const { id } = req.params;
+            const { provider, ...query } = req.query;
+            return getAlbumSongs({ id, ...query, opts: { provider } });
+        }
+    );
+
+    api.get(
+        '/albums/:id/suggestions',
+        {
+            schema: {
+                params: idParam,
+                querystring: paginatedProviderQuery,
+                tags: ['albums'],
+                summary: 'Retrieve suggested albums',
+            },
+        },
+        async (req) => {
+            const { id } = req.params;
+            const { provider, ...query } = req.query;
+            return getAlbumSuggestions({ id, ...query, opts: { provider } });
+        }
     );
 };
 

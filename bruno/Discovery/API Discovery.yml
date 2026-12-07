@@ -1,0 +1,31 @@
+info:
+    name: API Discovery
+    type: http
+    seq: 1
+    description: API feature discovery and provider support matrix
+    tags:
+        - discovery
+http:
+    method: GET
+    url: '{{baseUrl}}/api'
+settings:
+    encodeUrl: true
+    timeout: 0
+    followRedirects: true
+    maxRedirects: 5
+    forwardAuthorizationHeader: true
+docs: |
+    # API Feature Discovery
+
+    `GET /api` (also `GET /api/`)
+
+    **Tags:** `discovery`  
+    **Providers:** Returns compatibility across `saavn`, `gaana`, `qobuz`, and `tidal`.
+
+    Returns structured metadata describing the API name, version, default provider (`saavn`), active providers, and all 46 routes grouped into 8 features (`Resolve`, `Search`, `Songs`, `Albums`, `Artists`, `Playlists`, `Labels`, `Browse`) along with query parameter definitions and per-provider support (`supported`, `partial`, or `unsupported`).
+
+    If Tidal credentials (`TIDAL_CLIENT_ID` / `TIDAL_CLIENT_SECRET`) are missing at runtime, otherwise-supported Tidal routes dynamically report `unsupported` with the missing-configuration reason.
+
+    ### Response
+    - **200 OK:** `{ "success": true, "data": { "name": "sargam", "version": "1.0.0", "defaultProvider": "saavn", "providers": ["saavn", "gaana", "qobuz", "tidal"], "features": [...] } }`
+    - **5xx:** `{ "statusCode": number, "error": string, "message": string, "success": false }`

@@ -1,0 +1,15 @@
+info:
+    name: Labels
+    type: folder
+    seq: 9
+    description: Record label details, link resolution, and label album catalogs.
+    tags:
+        - labels
+docs: |
+    # Labels
+
+    Record label lookup and discography pagination.
+
+    ### Provider Notes
+    - **Supported providers:** `saavn`, `qobuz`
+    - **Unsupported (`501`):** `gaana`, `tidal`

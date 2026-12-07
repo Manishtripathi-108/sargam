@@ -1,0 +1,38 @@
+info:
+    name: Top Searches
+    type: http
+    seq: 13
+    description: Retrieve top trending search terms
+    tags:
+        - browse
+http:
+    method: GET
+    url: '{{baseUrl}}/api/browse/top-searches?provider={{provider}}'
+    params:
+        - name: provider
+          value: '{{provider}}'
+          type: query
+          description: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+settings:
+    encodeUrl: true
+    timeout: 0
+    followRedirects: true
+    maxRedirects: 5
+    forwardAuthorizationHeader: true
+docs: |
+    # Retrieve top trending search terms
+
+    `GET /api/browse/top-searches`
+
+    **Tags:** `browse`  
+    **Providers:** `saavn`, `gaana`. (`qobuz` and `tidal` return `501`.)
+
+    Returns trending/top search queries (`TopSearchItem[]`).
+
+    ### Query Parameters
+    - `provider`: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+
+    ### Response
+    - **200 OK:** `{ "success": true, "data": ... }`
+    - **400 Bad Request:** `{ "statusCode": 400, "error": "Bad Request", "message": "Request validation failed", "issues": [...], "success": false }`
+    - **404 / 501 / 5xx:** `{ "statusCode": number, "error": string, "message": string, "success": false }`

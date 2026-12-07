@@ -1,0 +1,43 @@
+info:
+    name: Get Album by Link
+    type: http
+    seq: 1
+    description: Resolve album by provider link
+    tags:
+        - albums
+http:
+    method: GET
+    url: '{{baseUrl}}/api/albums/resolve?link=https://www.jiosaavn.com/album/bhediya/wSM2AOubajk_&provider={{provider}}'
+    params:
+        - name: link
+          value: https://www.jiosaavn.com/album/bhediya/wSM2AOubajk_
+          type: query
+          description: Full provider URL for the target resource.
+        - name: provider
+          value: '{{provider}}'
+          type: query
+          description: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+settings:
+    encodeUrl: true
+    timeout: 0
+    followRedirects: true
+    maxRedirects: 5
+    forwardAuthorizationHeader: true
+docs: |
+    # Resolve album by provider link
+
+    `GET /api/albums/resolve`
+
+    **Tags:** `albums`  
+    **Providers:** `saavn`, `gaana`, `qobuz`, `tidal`.
+
+    Resolves an album permalink to the unified `Album` object including tracks.
+
+    ### Query Parameters
+    - `link`: Full provider URL for the target resource.
+    - `provider`: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
+
+    ### Response
+    - **200 OK:** `{ "success": true, "data": ... }`
+    - **400 Bad Request:** `{ "statusCode": 400, "error": "Bad Request", "message": "Request validation failed", "issues": [...], "success": false }`
+    - **404 / 501 / 5xx:** `{ "statusCode": number, "error": string, "message": string, "success": false }`

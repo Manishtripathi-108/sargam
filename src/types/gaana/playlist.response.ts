@@ -39,7 +39,7 @@ export type GaanaPlaylistResponse = {
  * Playlist metadata within playlist details response
  */
 export type GaanaPlaylistItem = {
-    atw: string;
+    atw?: string;
     language: string;
     playlist_id: string;
     seokey: string;
@@ -47,33 +47,41 @@ export type GaanaPlaylistItem = {
     user_id: string;
     title: string;
     trackids: string;
-    trackcount: number;
-    lmap: null;
-    lpid: string;
-    popularity: string;
-    tagline: string;
+    trackcount?: number | string;
+    lmap?: unknown;
+    lpid?: string | null;
+    popularity?: string;
+    tagline?: string;
     createdby: string;
-    action: string;
-    rating: string;
+    action?: string;
+    rating?: string;
     artwork: string;
+    artwork_web?: string;
+    artwork_large?: string;
     favorite_count: string;
-    max_track_to_be_display: string;
-    user_favorite: string;
-    user_rating: string;
-    modified_on: Date;
-    created_on: Date;
-    artwork_110: string;
-    artwork_175: string;
-    is_public: number;
-    detailed_description: string;
-    meta_title: string;
-    meta_description: string;
-    meta_keywords: string;
-    meta_h1_tag: string;
+    max_track_to_be_display?: string;
+    user_favorite?: string | number;
+    user_rating?: string | number;
+    modified_on?: Date | string;
+    created_on?: Date | string;
+    artwork_110?: string;
+    artwork_175?: string;
+    is_public?: number;
+    detailed_description?: string;
+    meta_title?: string;
+    meta_description?: string;
+    meta_keywords?: string;
+    meta_h1_tag?: string;
     parental_warning: number;
-    is_sponsored: number;
-    is_collaborative: number;
-    pl_play_ct: string;
+    is_sponsored?: number;
+    is_collaborative?: number;
+    pl_play_ct?: string;
+    playlist_type?: string;
+};
+
+export type GaanaFeaturedPlaylistsResponse = {
+    playlist?: GaanaPlaylistItem[];
+    count?: number | string;
 };
 
 /**
