@@ -3,6 +3,7 @@ import albumsRoutes from './albums.routes';
 import artistsRoutes from './artists.routes';
 import browseRoutes from './browse.routes';
 import labelsRoutes from './labels.routes';
+import lyricsRoutes from './lyrics.routes';
 import playlistsRoutes from './playlists.routes';
 import resolveRoutes from './resolve.routes';
 import searchRoutes from './search.routes';
@@ -36,6 +37,7 @@ const apiRoutes: FastifyPluginAsync = async (app) => {
     await app.register(playlistsRoutes);
     await app.register(labelsRoutes);
     await app.register(browseRoutes);
+    await app.register(lyricsRoutes);
 };
 
 export default apiRoutes;

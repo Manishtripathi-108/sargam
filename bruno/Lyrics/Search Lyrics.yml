@@ -1,0 +1,47 @@
+info:
+    name: Search Lyrics
+    type: http
+    seq: 2
+    description: Search lyrics entries across searchable lyrics providers
+    tags:
+        - lyrics
+http:
+    method: GET
+    url: '{{baseUrl}}/api/lyrics/search?q=Blinding%20Lights%20The%20Weeknd&limit=10&offset=0&source=all'
+    params:
+        - name: q
+          value: Blinding Lights The Weeknd
+          type: query
+          description: Free-text query (or pass track + optional artist)
+        - name: track
+          value: Blinding Lights
+          type: query
+          disabled: true
+          description: Track name filter
+        - name: artist
+          value: The Weeknd
+          type: query
+          disabled: true
+          description: Optional artist filter
+        - name: source
+          value: all
+          type: query
+          description: Search provider (lrclib, paxsenix, musixmatch, all)
+        - name: limit
+          value: '10'
+          type: query
+        - name: offset
+          value: '0'
+          type: query
+settings:
+    encodeUrl: true
+    timeout: 0
+    followRedirects: true
+    maxRedirects: 5
+    forwardAuthorizationHeader: true
+docs: |
+    # Search Lyrics
+
+    `GET /api/lyrics/search`
+
+    Searches `lrclib`, `paxsenix` (iTunes catalog), and/or configured `musixmatch` and returns paginated `LyricsSearchItem` matches with record IDs usable with `GET /api/lyrics/:id`.

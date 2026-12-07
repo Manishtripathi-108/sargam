@@ -1,0 +1,27 @@
+info:
+    name: Get Lyrics by ID
+    type: http
+    seq: 3
+    description: Retrieve lyrics by provider-specific track or lyrics ID
+    tags:
+        - lyrics
+http:
+    method: GET
+    url: '{{baseUrl}}/api/lyrics/390?source=lrclib'
+    params:
+        - name: source
+          value: lrclib
+          type: query
+          description: Source owning the ID (lrclib, paxsenix, musixmatch, simpmusic)
+settings:
+    encodeUrl: true
+    timeout: 0
+    followRedirects: true
+    maxRedirects: 5
+    forwardAuthorizationHeader: true
+docs: |
+    # Get Lyrics by ID
+
+    `GET /api/lyrics/:id`
+
+    Fetches normalized lyrics directly from an upstream record ID (for example an LRCLIB numeric ID, an Apple Track ID via `paxsenix`, a Musixmatch track ID, or a YouTube `videoId` via `simpmusic`).

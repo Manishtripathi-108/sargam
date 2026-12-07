@@ -300,6 +300,105 @@ export const songRelatedQuery = createPaginatedQuery({
     ...providerField,
 });
 
+/* --------------------------------- Lyrics --------------------------------- */
+
+const parseOptionalBoolean = (value: unknown): unknown => {
+    if (value === undefined || value === null || typeof value === 'boolean') return value;
+    if (typeof value === 'string') {
+        const normalized = value.trim().toLowerCase();
+        if (normalized === '') return undefined;
+        if (normalized === 'true' || normalized === '1') return true;
+        if (normalized === 'false' || normalized === '0') return false;
+    }
+    return value;
+};
+
+const optionalPositiveNumber = (max: number) =>
+    z.preprocess((value) => {
+        if (value === undefined || value === null) return undefined;
+        if (typeof value === 'string' && value.trim() === '') return undefined;
+        return preprocessNumber(value);
+    }, z.number().positive('Must be greater than 0').max(max).optional());
+
+/**
+ * Supported external LRC/TTML lyrics providers.
+ */
+export const lyricsSourceEnum = z.enum(['betterlyrics', 'lyricsplus', 'paxsenix', 'lrclib', 'musixmatch', 'simpmusic']);
+
+/**
+ * Lyrics providers supporting standalone search queries.
+ */
+export const lyricsSearchSourceEnum = z.enum(['lrclib', 'paxsenix', 'musixmatch', 'all']);
+
+const parseCommaSeparatedSources = (value: string): Array<z.infer<typeof lyricsSourceEnum>> =>
+    Array.from(
+        new Set(
+            value
+                .split(',')
+                .map((item) => item.trim().toLowerCase())
+                .filter(Boolean)
+        )
+    ).map((item) => lyricsSourceEnum.parse(item));
+
+/**
+ * Query schema for `GET /api/lyrics` accepting track metadata, optional duration,
+ * optional YouTube video ID, and provider selection/filtering options.
+ */
+export const lyricsQuery = z
+    .object({
+        track: nonEmptyString('Track name must not be empty').optional(),
+        title: nonEmptyString('Title must not be empty').optional(),
+        artist: nonEmptyString('Artist name must not be empty').optional(),
+        album: nonEmptyString('Album name must not be empty').optional(),
+        duration: optionalPositiveNumber(86_400),
+        durationMs: optionalPositiveNumber(86_400_000),
+        videoId: nonEmptyString('Video ID must not be empty').optional(),
+        source: lyricsSourceEnum.optional(),
+        sources: nonEmptyString('Sources must not be empty')
+            .transform((val, ctx) => {
+                try {
+                    const parsed = parseCommaSeparatedSources(val);
+                    if (parsed.length === 0) {
+                        ctx.addIssue({ code: 'custom', message: 'Provide at least one valid lyrics source' });
+                        return z.NEVER;
+                    }
+                    return parsed;
+                } catch {
+                    ctx.addIssue({
+                        code: 'custom',
+                        message: `Invalid lyrics source in list. Allowed: ${lyricsSourceEnum.options.join(', ')}`,
+                    });
+                    return z.NEVER;
+                }
+            })
+            .optional(),
+        syncedOnly: z.preprocess(parseOptionalBoolean, z.boolean()).default(false),
+    })
+    .refine((data) => Boolean(data.track || data.title || (data.source === 'simpmusic' && data.videoId)), {
+        message: 'Provide track or title query parameter (or videoId when source=simpmusic)',
+        path: ['track'],
+    });
+
+/**
+ * Query schema for `GET /api/lyrics/search`.
+ */
+export const lyricsSearchQuery = createPaginatedQuery({
+    q: nonEmptyString('Search query must not be empty').optional(),
+    track: nonEmptyString('Track name must not be empty').optional(),
+    artist: nonEmptyString('Artist name must not be empty').optional(),
+    source: lyricsSearchSourceEnum.default('all'),
+}).refine((data) => Boolean(data.q || data.track), {
+    message: 'Provide q or track query parameter',
+    path: ['q'],
+});
+
+/**
+ * Query schema for `GET /api/lyrics/:id`.
+ */
+export const lyricsByIdQuery = z.object({
+    source: lyricsSourceEnum.default('lrclib'),
+});
+
 /* ------------------------------ Type Exports ------------------------------ */
 
 export type Provider = z.infer<typeof providerEnum>;
@@ -330,3 +429,8 @@ export type BrowsePaginatedQuery = z.infer<typeof browsePaginatedQuery>;
 export type BrowseTrendingQuery = z.infer<typeof browseTrendingQuery>;
 export type AlbumsByYearQuery = z.infer<typeof albumsByYearQuery>;
 export type StationSongsQuery = z.infer<typeof stationSongsQuery>;
+export type LyricsSource = z.infer<typeof lyricsSourceEnum>;
+export type LyricsSearchSource = z.infer<typeof lyricsSearchSourceEnum>;
+export type LyricsQueryInput = z.infer<typeof lyricsQuery>;
+export type LyricsSearchQueryInput = z.infer<typeof lyricsSearchQuery>;
+export type LyricsByIdQueryInput = z.infer<typeof lyricsByIdQuery>;

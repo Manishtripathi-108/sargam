@@ -1,0 +1,18 @@
+info:
+    name: Lyrics
+    type: folder
+    seq: 11
+    description: Unified multi-provider lyrics lookup, search, and source discovery.
+    tags:
+        - lyrics
+docs: |
+    # Lyrics
+
+    Dedicated standalone `/api/lyrics` endpoints backed by external LRC/TTML lyrics providers (`betterlyrics`, `paxsenix`, `lyricsplus`, `lrclib`, `musixmatch`, `simpmusic`), separate from music streaming providers.
+
+    ## Format Support
+    - **Plain / Unsynced (`formats.plain`)**
+    - **Standard Line-Synced LRC (`formats.lrc`)**
+    - **Word / Syllable-Synced Enhanced LRC (`formats.elrc`, `lines[].words[].syllables`)**
+    - **Multi-Person LRC/eLRC & Raw TTML (`formats.lrc_multi_person`, `formats.elrc_multi_person`, `formats.ttml`)**
+    - **Rich Metadata:** instrumental flags, background vocals (`x-bg` / parenthetical), song sections, agents, songwriters, translations, and transliterations.

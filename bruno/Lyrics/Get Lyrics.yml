@@ -1,0 +1,65 @@
+info:
+    name: Get Lyrics
+    type: http
+    seq: 1
+    description: Retrieve unified lyrics with parallel multi-provider aggregation
+    tags:
+        - lyrics
+http:
+    method: GET
+    url: '{{baseUrl}}/api/lyrics?track=Blinding%20Lights&artist=The%20Weeknd&duration=200'
+    params:
+        - name: track
+          value: Blinding Lights
+          type: query
+          description: Track title (or pass title alias)
+        - name: artist
+          value: The Weeknd
+          type: query
+          description: Optional artist name for matching
+        - name: album
+          value: After Hours
+          type: query
+          disabled: true
+          description: Optional album name
+        - name: duration
+          value: '200'
+          type: query
+          description: Optional track duration in seconds (alternatively use durationMs)
+        - name: durationMs
+          value: '200040'
+          type: query
+          disabled: true
+          description: Optional track duration in milliseconds
+        - name: videoId
+          value: 4NRXx6U8ABQ
+          type: query
+          disabled: true
+          description: Optional YouTube video ID (unlocks SimpMusic exact matching)
+        - name: source
+          value: lrclib
+          type: query
+          disabled: true
+          description: Optional single source override (betterlyrics, paxsenix, lyricsplus, lrclib, musixmatch, simpmusic)
+        - name: sources
+          value: betterlyrics,paxsenix,lrclib
+          type: query
+          disabled: true
+          description: Optional comma-separated subset of sources to race in parallel
+        - name: syncedOnly
+          value: 'false'
+          type: query
+          disabled: true
+          description: Reject unsynced-only results when true
+settings:
+    encodeUrl: true
+    timeout: 0
+    followRedirects: true
+    maxRedirects: 5
+    forwardAuthorizationHeader: true
+docs: |
+    # Get Unified Lyrics
+
+    `GET /api/lyrics`
+
+    Races configured lyrics sources in parallel (unless `source` is specified), selects the highest sync granularity (`syllable > word > line > unsynced`) with deterministic tiebreaking, and returns a normalized `Lyrics` payload with `plain`, `lrc`, `elrc`, structured `lines`, and `metadata`.
