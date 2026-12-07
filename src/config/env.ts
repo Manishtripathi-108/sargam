@@ -97,6 +97,16 @@ export const envSchema = z.object({
             .transform((val) => val.toUpperCase())
             .default('US')
     ),
+
+    /* --------------------------------- Lyrics --------------------------------- */
+    LYRICS_TIMEOUT_MS: emptyToUndefined(z.coerce.number().int().min(1000).max(30_000).default(6_000)),
+    LRCLIB_BASE_URL: optionalString,
+    BETTER_LYRICS_BASE_URL: optionalString,
+    PAXSENIX_BASE_URL: optionalString,
+    LYRICS_PLUS_MIRRORS: optionalString,
+    SIMPMUSIC_LYRICS_BASE_URL: optionalString,
+    MUSIXMATCH_BASE_URL: optionalString,
+    MUSIXMATCH_SECRET: optionalString,
 });
 
 export type Env = z.infer<typeof envSchema>;
