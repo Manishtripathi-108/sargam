@@ -6,6 +6,7 @@ import { assertData } from '../../utils/error.utils';
 import { createPaginatedResponse } from '../../utils/pagination.utils';
 import { extractId } from '../../utils/url.utils';
 import type { PaginationInput } from '../provider.types';
+import { readOffsetPage } from '../shared/pagination.reader';
 import { saavnClient } from './saavn.client';
 import { mapPlaylist, mapPlaylistBase } from './saavn.mapper';
 import SAAVN_ROUTES from './saavn.routes';
@@ -39,16 +40,17 @@ export async function getByLink(link: string, limit = 100, page = 1): Promise<Pl
     return mapPlaylist(assertData(res.data, '[Saavn] Playlist not found', (d) => !d.id?.trim() || !d.title?.trim()));
 }
 
-export async function getSongs({ id, limit, offset, page }: PaginationInput): Promise<Paginated<Song>> {
-    const playlist = await getById(id, limit, page);
-    const songs = assertData(playlist.songs, '[Saavn] Playlist songs not found');
-
-    return createPaginatedResponse({
-        items: songs,
-        total: playlist.total_songs || songs.length,
+export async function getSongs({ id, limit, offset }: PaginationInput): Promise<Paginated<Song>> {
+    return readOffsetPage({
         offset,
         limit,
-        hasNext: offset + songs.length < (playlist.total_songs || songs.length),
+        pageSize: limit,
+        fetchPage: async (pageIndex) => {
+            const playlist = await getById(id, limit, pageIndex + 1);
+            const items = playlist.songs ?? [];
+            if (offset === 0) assertData(items, '[Saavn] Playlist songs not found');
+            return { items, total: playlist.total_songs || undefined };
+        },
     });
 }
 

@@ -60,6 +60,17 @@ const decryptSaavn = (encrypted: string): SongAudio => {
     }
 };
 
+/**
+ * Decodes a Gaana or Saavn audio payload using the configured provider key.
+ * @param provider - Provider that supplied the encrypted payload.
+ * @param encrypted - Encrypted audio URL from the provider response.
+ * @returns Audio URLs indexed by stream quality.
+ * @throws {AppError} With status 400 for missing input, an unsupported provider, or an invalid Gaana IV position.
+ * @throws {AppError} With status 500 if decryption fails.
+ *
+ * @example
+ * const audio = decryptAudio('saavn', encryptedMediaUrl);
+ */
 export const decryptAudio = (provider: Provider, encrypted?: string): SongAudio => {
     if (!encrypted) {
         throw new AppError(`[${provider}] Encrypted string is required`, 400);

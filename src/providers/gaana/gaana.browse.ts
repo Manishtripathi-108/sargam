@@ -19,6 +19,7 @@ import { safeParseNumber } from '../../utils/common.utils';
 import { AppError, assertData } from '../../utils/error.utils';
 import { createPaginatedResponse } from '../../utils/pagination.utils';
 import type { Pagination } from '../../validators/common.validators';
+import { readOffsetPage } from '../shared/pagination.reader';
 import { gaanaApiClient, gaanaClient, gaanaV2Client } from './gaana.client';
 import {
     mapAlbumBase,
@@ -127,31 +128,26 @@ export async function getNewReleases({
 }): Promise<Paginated<Omit<Album, 'songs'> | Song>> {
     if (language) {
         // ! Legacy `gaana.com/apiv2` endpoints use 0-based `WEB_PAGE_SIZE` pages and ignore `limit`.
-        const pageIndex = Math.floor(offset / WEB_PAGE_SIZE);
-        const res = await gaanaClient.post<GaanaEntityListResponse>('/', null, {
-            params: {
-                type: GAANA_ROUTES.WEB.NEW_RELEASES,
-                page: pageIndex,
-                language,
+        return readOffsetPage({
+            offset,
+            limit,
+            pageSize: WEB_PAGE_SIZE,
+            fetchPage: async (page) => {
+                const res = await gaanaClient.post<GaanaEntityListResponse>('/', null, {
+                    params: { type: GAANA_ROUTES.WEB.NEW_RELEASES, page, language },
+                });
+
+                const data = assertData(res.data, '[Gaana] New releases not found', (d) => !Array.isArray(d.entities));
+                const items = data.entities!.map((entity) =>
+                    entity.entity_type === 'TR' ? mapEntityTrackToSong(entity) : mapEntityAlbumToAlbumBase(entity)
+                );
+
+                return {
+                    items,
+                    total: safeParseNumber(data.count) || undefined,
+                    hasNext: data.eof === undefined ? undefined : !data.eof,
+                };
             },
-        });
-
-        const data = assertData(
-            res.data,
-            '[Gaana] New releases not found',
-            (d) => !Array.isArray(d.entities) || d.entities.length === 0
-        );
-
-        const items = data.entities!.map((entity) =>
-            entity.entity_type === 'TR' ? mapEntityTrackToSong(entity) : mapEntityAlbumToAlbumBase(entity)
-        );
-
-        return createPaginatedResponse({
-            items,
-            total: safeParseNumber(data.count) || items.length,
-            offset: pageIndex * WEB_PAGE_SIZE,
-            limit: items.length,
-            hasNext: !data.eof && items.length >= WEB_PAGE_SIZE,
         });
     }
 
@@ -180,36 +176,28 @@ export async function getNewReleases({
 export async function getAlbums({
     language = 'hindi',
     offset,
+    limit,
 }: Pagination & {
     language?: string;
 }): Promise<Paginated<Omit<Album, 'songs'>>> {
-    // ! Legacy `albumList` returns fixed `WEB_PAGE_SIZE` pages indexed at 0 and ignores `limit`.
-    const pageIndex = Math.floor(offset / WEB_PAGE_SIZE);
-
-    const res = await gaanaClient.post<GaanaAlbumListResponse>('/', null, {
-        params: {
-            type: GAANA_ROUTES.WEB.ALBUM_LIST,
-            language: language.toLowerCase(),
-            page: pageIndex,
+    return readOffsetPage({
+        offset,
+        limit,
+        pageSize: WEB_PAGE_SIZE,
+        fetchPage: async (page) => {
+            const res = await gaanaClient.post<GaanaAlbumListResponse>('/', null, {
+                params: {
+                    type: GAANA_ROUTES.WEB.ALBUM_LIST,
+                    language: language.toLowerCase(),
+                    page,
+                },
+            });
+            const data = assertData(res.data, '[Gaana] Albums not found', (d) => !Array.isArray(d.album));
+            return {
+                items: data.album!.map(mapAlbumBase),
+                total: safeParseNumber(data.count) || undefined,
+            };
         },
-    });
-
-    const data = assertData(
-        res.data,
-        '[Gaana] Albums not found',
-        (d) => !Array.isArray(d.album) || d.album.length === 0
-    );
-
-    const items = data.album!.map(mapAlbumBase);
-    const total = safeParseNumber(data.count) || items.length;
-    const effectiveOffset = pageIndex * WEB_PAGE_SIZE;
-
-    return createPaginatedResponse({
-        items,
-        total,
-        offset: effectiveOffset,
-        limit: items.length,
-        hasNext: effectiveOffset + items.length < total,
     });
 }
 

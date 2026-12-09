@@ -300,6 +300,61 @@ export const songRelatedQuery = createPaginatedQuery({
     ...providerField,
 });
 
+/* --------------------------------- Lyrics --------------------------------- */
+
+const optionalPositiveNumber = (max: number) =>
+    z.preprocess((value) => {
+        if (value === undefined || value === null) return undefined;
+        if (typeof value === 'string' && value.trim() === '') return undefined;
+        return preprocessNumber(value);
+    }, z.number().positive('Must be greater than 0').max(max).optional());
+
+/** Supported external lyrics provider identifiers. */
+export const lyricsProviderEnum = z.enum([
+    'lrclib',
+    'qqmusic',
+    'kugou',
+    'applemusic',
+    'spotify',
+    'deezer',
+    'musixmatch',
+    'betterlyrics',
+    'paxsenix',
+    'lyricsplus',
+    'kpoe',
+    'simpmusic',
+]);
+
+/** Supported lyrics output formats selectable via `GET /api/lyrics?format=...`. */
+export const lyricsFormatEnum = z.enum(['plain', 'lrc', 'elrc', 'ttml', 'structured']);
+
+/**
+ * Query schema for `GET /api/lyrics` accepting track metadata, optional duration in milliseconds,
+ * optional ISRC, target output format, and optional provider override.
+ */
+export const lyricsQuery = z.object({
+    title: nonEmptyString('Title must not be empty'),
+    artist: nonEmptyString('Artist must not be empty'),
+    album: nonEmptyString('Album name must not be empty').optional(),
+    duration: optionalPositiveNumber(86_400_000),
+    isrc: nonEmptyString('ISRC must not be empty')
+        .transform((val) => val.toUpperCase())
+        .optional(),
+    format: lyricsFormatEnum.default('lrc'),
+    provider: lyricsProviderEnum.optional(),
+    videoId: nonEmptyString('Video ID must not be empty').optional(),
+});
+
+/**
+ * Query schema for `GET /api/lyrics/search`.
+ */
+export const lyricsSearchQuery = z.object({
+    q: nonEmptyString('Search query must not be empty'),
+    artist: nonEmptyString('Artist must not be empty').optional(),
+    album: nonEmptyString('Album name must not be empty').optional(),
+    duration: optionalPositiveNumber(86_400_000),
+});
+
 /* ------------------------------ Type Exports ------------------------------ */
 
 export type Provider = z.infer<typeof providerEnum>;
@@ -330,3 +385,7 @@ export type BrowsePaginatedQuery = z.infer<typeof browsePaginatedQuery>;
 export type BrowseTrendingQuery = z.infer<typeof browseTrendingQuery>;
 export type AlbumsByYearQuery = z.infer<typeof albumsByYearQuery>;
 export type StationSongsQuery = z.infer<typeof stationSongsQuery>;
+export type LyricsProviderParam = z.infer<typeof lyricsProviderEnum>;
+export type LyricsFormatParam = z.infer<typeof lyricsFormatEnum>;
+export type LyricsQueryInput = z.infer<typeof lyricsQuery>;
+export type LyricsSearchQueryInput = z.infer<typeof lyricsSearchQuery>;

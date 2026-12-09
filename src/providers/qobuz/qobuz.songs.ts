@@ -5,8 +5,9 @@ import { createHttpClient } from '../../utils/http.utils';
 import { normalizeSampleRateHz } from '../../utils/stream.utils';
 import { extractId } from '../../utils/url.utils';
 import type { PaginationInput } from '../provider.types';
+import { fetchSongsByIds } from '../shared/songs.batch';
 import { getTopTracks as getArtistTopTracks } from './qobuz.artists';
-import { generateRequestSignature, getAuthHeaders } from './qobuz.auth';
+import { ensureUserSession, generateRequestSignature, getAuthHeaders } from './qobuz.auth';
 import { qobuzClient } from './qobuz.client';
 import { getAppCredentials } from './qobuz.extractor';
 import QOBUZ_ROUTES from './qobuz.routes';
@@ -54,13 +55,11 @@ export async function getByLink(link: string) {
 }
 
 export async function getByIds(ids: string | string[]) {
-    const idList = Array.isArray(ids) ? ids : ids.split(',').map((id) => id.trim());
-    const tracks = await Promise.all(idList.map((id) => getById(id).catch(() => null)));
-    return tracks.filter((track): track is QobuzTrack => track !== null);
+    return fetchSongsByIds(ids, getById, '[Qobuz] Tracks not found');
 }
 
 export async function getSuggestions(_trackId: string, _limit = 10): Promise<QobuzTrack[]> {
-    return [];
+    throw new AppError('[Qobuz] Song suggestions are not supported by this provider', 501);
 }
 
 /**
@@ -72,21 +71,20 @@ export async function getFileUrl(trackId: string, quality: QobuzQuality = '6'): 
         throw new AppError('[Qobuz] Could not obtain app secret for native stream URLs', 503);
     }
 
+    await ensureUserSession();
     const timestamp = Math.floor(Date.now() / 1000);
     const requestSig = await generateRequestSignature(trackId, quality, timestamp, credentials.appSecret);
 
-    // * Attach optional user auth token when present so native API unlocks full streams instead of 30s previews.
-    const authHeaders = getAuthHeaders();
-
     const res = await qobuzClient.get<QobuzFileUrlResponse>(QOBUZ_ROUTES.TRACK.FILE_URL, {
         params: {
+            app_id: credentials.appId,
             track_id: trackId,
             format_id: quality,
             intent: 'stream',
             request_ts: timestamp,
             request_sig: requestSig,
         },
-        headers: authHeaders,
+        headers: { 'x-app-id': credentials.appId, ...getAuthHeaders() },
     });
 
     return assertData(res.data, '[Qobuz] Failed to get file URL');

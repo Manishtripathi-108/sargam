@@ -1,0 +1,64 @@
+info:
+    name: Get Lyrics
+    type: http
+    seq: 1
+    description: Lookup track lyrics by metadata in the requested format
+    tags:
+        - lyrics
+http:
+    method: GET
+    url: '{{baseUrl}}/api/lyrics?title=Blinding%20Lights&artist=The%20Weeknd&album=After%20Hours&duration=201570&format=lrc'
+    params:
+        - name: title
+          value: Blinding Lights
+          type: query
+          description: Track title (required)
+        - name: artist
+          value: The Weeknd
+          type: query
+          description: Track artist (required)
+        - name: album
+          value: After Hours
+          type: query
+          description: Optional album name
+        - name: duration
+          value: '201570'
+          type: query
+          description: Optional track duration in milliseconds
+        - name: isrc
+          value: ''
+          type: query
+          disabled: true
+          description: Optional 12-character ISRC
+        - name: format
+          value: lrc
+          type: query
+          description: Target format (plain, lrc, elrc, ttml, structured)
+        - name: provider
+          value: lrclib
+          type: query
+          disabled: true
+          description: Optional provider override (lrclib, qqmusic, kugou, applemusic, spotify, deezer, musixmatch, betterlyrics, paxsenix, lyricsplus, kpoe, simpmusic)
+        - name: videoId
+          value: ''
+          type: query
+          disabled: true
+          description: Optional YouTube video ID (required when querying simpmusic directly)
+settings:
+    encodeUrl: true
+    timeout: 0
+    followRedirects: true
+    maxRedirects: 5
+    forwardAuthorizationHeader: true
+docs: |
+    # Get Lyrics
+
+    `GET /api/lyrics`
+
+    Searches configured providers across direct, credential-gated, and fallback tiers, selects the best matching candidate for the requested `format` (`plain`, `lrc`, `elrc`, `ttml`, `structured`), and returns only that format without duplicating representations.
+
+    ## Response
+    - `data.lyrics`: `{ format, sync_level, content }` for text formats or `{ format: 'structured', sync_level, lines }` for structured JSON
+    - `data.meta`: `provider`, `upstream_source`, `provider_id`, track metadata (`title`, `artist`, `album`, `duration_ms`, `isrc`), `language`, `is_rtl`, `instrumental`, `songwriters`, `copyright`, `licence`, `agents`, `sections`, `translations`
+    - Explicit `?provider=` errors: `501` if unconfigured, `400` if `videoId` is required (`simpmusic`) but missing, `404` if format is unsupported or not found
+    - Upstream failures return `502`, and timeouts return `504`, when no provider can fulfill the request.

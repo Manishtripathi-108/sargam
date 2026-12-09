@@ -1,3 +1,5 @@
+import type { LyricsProviderId } from './lyrics.model';
+
 /** Supported music providers exposed by the API. */
 export type MusicProvider = 'saavn' | 'gaana' | 'qobuz' | 'tidal';
 
@@ -48,6 +50,7 @@ export interface ApiRoute {
     description: string;
     queryParams?: ApiQueryParam[];
     providers: RouteProviderSupport;
+    lyricsProviders?: Record<LyricsProviderId, ProviderRouteSupport>;
 }
 
 /** A group of related API routes. */

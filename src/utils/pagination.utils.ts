@@ -1,22 +1,18 @@
 import type { Paginated } from '../types/core/pagination.model';
 
 /**
- * Creates a Paginated response object from the given parameters.
- * @template T - The type of the items in the paginated response.
- * @param params - An object containing the items, total, offset, limit, and optional hasNext flag.
- * @param params.items - The items to be paginated.
- * @param params.total - The total number of items available.
- * @param params.offset - The offset of the current page.
- * @param params.limit - The limit of items per page. Defaults to the length of the items array.
- * @param params.hasNext - Optional flag indicating whether there are more items. Calculated if not provided.
- * @returns A Paginated object containing the items, total, offset, limit, and hasNext flag.
+ * Wraps an already-selected slice in the shared pagination response.
+ * @param params - The slice and its catalog pagination metadata.
+ * @param params.items - Items in the current slice, in catalog order.
+ * @param params.total - Catalog count or best available estimate.
+ * @param params.offset - Zero-based item offset of the slice.
+ * @param params.limit - Requested page size. An omitted or non-positive limit uses the slice length.
+ * @param params.hasNext - Upstream continuation flag. Defaults to whether the slice ends before `total`.
+ * @returns Page metadata and the supplied items in their original order.
+ *
  * @example
- * createPaginatedResponse({
- *   items: [1, 2, 3],
- *   total: 10,
- *   offset: 0,
- *   limit: 3
- * }) => { total: 10, offset: 0, limit: 3, hasNext: true, items: [1, 2, 3] }
+ * createPaginatedResponse({ items: [5, 6], total: 9, offset: 4, limit: 2 });
+ * // { items: [5, 6], total: 9, offset: 4, limit: 2, hasNext: true }
  */
 export const createPaginatedResponse = <T>({
     items,

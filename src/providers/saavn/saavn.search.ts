@@ -6,14 +6,9 @@ import type {
     SearchSong,
     SearchParams,
 } from '../../types/core/search.model';
-import type {
-    SaavnSearchAlbumResponse,
-    SaavnSearchArtistResponse,
-    SaavnSearchPlaylistResponse,
-    SaavnSearchResponse,
-    SaavnSearchSongResponse,
-} from '../../types/saavn';
-import { assertData } from '../../utils/error.utils';
+import type { SaavnSearchResponse } from '../../types/saavn';
+import { assertData, notFound } from '../../utils/error.utils';
+import { readOffsetPage } from '../shared/pagination.reader';
 import { saavnClient } from './saavn.client';
 import { mapGlobalSearch, mapSearchAlbum, mapSearchArtist, mapSearchPlaylist, mapSearchSong } from './saavn.mapper';
 import SAAVN_ROUTES from './saavn.routes';
@@ -37,66 +32,41 @@ export async function all(p: SearchParams): Promise<GlobalSearchResult> {
     );
 }
 
-export async function songs(p: SearchParams): Promise<SearchSong> {
-    const res = await saavnClient.get<SaavnSearchSongResponse>('/', {
-        params: {
-            q: p.query,
-            p: p.page,
-            n: p.limit,
-            __call: SAAVN_ROUTES.SEARCH.SONGS,
+function searchSection<T extends { results: unknown[] }, U>(
+    params: SearchParams,
+    endpoint: string,
+    map: (data: T, limit: number) => { items: U[]; total: number },
+    message: string
+) {
+    const { offset, limit, query } = params;
+    return readOffsetPage({
+        offset,
+        limit,
+        pageSize: limit,
+        fetchPage: async (pageIndex) => {
+            const res = await saavnClient.get<T>('/', {
+                params: { q: query, p: pageIndex + 1, n: limit, __call: endpoint },
+            });
+            const data = assertData(res.data, message, (value) => !Array.isArray(value.results));
+            if (offset === 0 && data.results.length === 0) throw notFound(message);
+            const { items, total } = map(data, limit);
+            return { items, total };
         },
     });
-
-    return mapSearchSong(
-        assertData(res.data, '[Saavn] No songs found', () => !res.data.results || res.data.results.length === 0),
-        p.limit
-    );
 }
 
-export async function albums(p: SearchParams): Promise<SearchAlbum> {
-    const res = await saavnClient.get<SaavnSearchAlbumResponse>('/', {
-        params: {
-            q: p.query,
-            p: p.page,
-            n: p.limit,
-            __call: SAAVN_ROUTES.SEARCH.ALBUMS,
-        },
-    });
-
-    return mapSearchAlbum(
-        assertData(res.data, '[Saavn] No albums found', () => !res.data.results || res.data.results.length === 0),
-        p.limit
-    );
+export function songs(params: SearchParams): Promise<SearchSong> {
+    return searchSection(params, SAAVN_ROUTES.SEARCH.SONGS, mapSearchSong, '[Saavn] No songs found');
 }
 
-export async function artists(p: SearchParams): Promise<SearchArtist> {
-    const res = await saavnClient.get<SaavnSearchArtistResponse>('/', {
-        params: {
-            q: p.query,
-            p: p.page,
-            n: p.limit,
-            __call: SAAVN_ROUTES.SEARCH.ARTISTS,
-        },
-    });
-
-    return mapSearchArtist(
-        assertData(res.data, '[Saavn] No artists found', () => !res.data.results || res.data.results.length === 0),
-        p.limit
-    );
+export function albums(params: SearchParams): Promise<SearchAlbum> {
+    return searchSection(params, SAAVN_ROUTES.SEARCH.ALBUMS, mapSearchAlbum, '[Saavn] No albums found');
 }
 
-export async function playlists(p: SearchParams): Promise<SearchPlaylist> {
-    const res = await saavnClient.get<SaavnSearchPlaylistResponse>('/', {
-        params: {
-            q: p.query,
-            p: p.page,
-            n: p.limit,
-            __call: SAAVN_ROUTES.SEARCH.PLAYLISTS,
-        },
-    });
+export function artists(params: SearchParams): Promise<SearchArtist> {
+    return searchSection(params, SAAVN_ROUTES.SEARCH.ARTISTS, mapSearchArtist, '[Saavn] No artists found');
+}
 
-    return mapSearchPlaylist(
-        assertData(res.data, '[Saavn] No playlists found', () => !res.data.results || res.data.results.length === 0),
-        p.limit
-    );
+export function playlists(params: SearchParams): Promise<SearchPlaylist> {
+    return searchSection(params, SAAVN_ROUTES.SEARCH.PLAYLISTS, mapSearchPlaylist, '[Saavn] No playlists found');
 }

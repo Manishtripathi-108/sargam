@@ -1,0 +1,24 @@
+info:
+    name: Lyrics
+    type: folder
+    seq: 11
+    description: Standalone metadata-based lyrics lookup and candidate search across tiered providers.
+    tags:
+        - lyrics
+docs: |
+    # Lyrics
+
+    Standalone `/api/lyrics` endpoints resolving lyrics from track metadata (`title`, `artist`, `album`, `duration`, `isrc`) without requiring internal catalog song IDs (separate from `GET /api/songs/:id/lyrics`).
+
+    ## Provider Tiers
+    - **Direct (Keyless):** `lrclib`, `qqmusic`, `kugou`
+    - **Credential-Gated Direct:** `applemusic`, `spotify`, `deezer`, `musixmatch`
+    - **Secondary Fallbacks (Env-Configured):** `betterlyrics`, `paxsenix`, `lyricsplus`, `kpoe`, `simpmusic`
+
+    ## Single-Format Response Model
+    Returns only the requested `format` under `data.lyrics` alongside clean track/attribution metadata under `data.meta` (`404` when no configured provider can supply the requested format):
+    - **`plain`:** Unsynced plain text (`data.lyrics.content`)
+    - **`lrc`:** Standard line-synced LRC (default format, `data.lyrics.content`)
+    - **`elrc`:** Enhanced word/syllable-synced LRC (`data.lyrics.content`)
+    - **`ttml`:** Native Apple TTML XML document when supplied upstream (`data.lyrics.content`)
+    - **`structured`:** Normalized JSON lines (`data.lyrics.lines`) with word/syllable timings, background vocals, multi-vocal singer keys (`meta.agents`), sections (`meta.sections`), translations (`meta.translations`), and `sync_level` (`syllable`, `word`, `line`, `unsynced`)

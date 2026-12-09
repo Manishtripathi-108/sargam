@@ -3,9 +3,9 @@ import type { Label } from '../../types/core/browse.model';
 import type { Paginated } from '../../types/core/pagination.model';
 import type { SaavnLabelResponse } from '../../types/saavn';
 import { assertData } from '../../utils/error.utils';
-import { createPaginatedResponse } from '../../utils/pagination.utils';
 import { extractId } from '../../utils/url.utils';
 import type { PaginationInput } from '../provider.types';
+import { readOffsetPage } from '../shared/pagination.reader';
 import { saavnClient } from './saavn.client';
 import { mapAlbumBase, mapLabel } from './saavn.mapper';
 import SAAVN_ROUTES from './saavn.routes';
@@ -34,20 +34,20 @@ export async function getByLink(link: string): Promise<Label> {
     return getById(token);
 }
 
-export async function getAlbums({
-    id,
-    limit,
-    offset,
-    page,
-}: PaginationInput): Promise<Paginated<Omit<Album, 'songs'>>> {
-    const raw = await fetchRawLabel(id, page, limit);
-    const albums = assertData(raw.topAlbums?.albums, '[Saavn] Label albums not found').map(mapAlbumBase);
-
-    return createPaginatedResponse({
-        items: albums,
-        total: raw.topAlbums?.total ?? albums.length,
+export async function getAlbums({ id, limit, offset }: PaginationInput): Promise<Paginated<Omit<Album, 'songs'>>> {
+    return readOffsetPage({
         offset,
         limit,
-        hasNext: raw.topAlbums?.last_page !== undefined ? !raw.topAlbums.last_page : false,
+        pageSize: limit,
+        fetchPage: async (pageIndex) => {
+            const raw = await fetchRawLabel(id, pageIndex + 1, limit);
+            const albums = raw.topAlbums?.albums ?? [];
+            if (offset === 0) assertData(albums, '[Saavn] Label albums not found');
+            return {
+                items: albums.map(mapAlbumBase),
+                total: raw.topAlbums?.total,
+                hasNext: raw.topAlbums?.last_page === undefined ? undefined : !raw.topAlbums.last_page,
+            };
+        },
     });
 }

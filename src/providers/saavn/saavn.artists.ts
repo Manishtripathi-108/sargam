@@ -8,6 +8,7 @@ import { assertData } from '../../utils/error.utils';
 import { createPaginatedResponse } from '../../utils/pagination.utils';
 import { extractId } from '../../utils/url.utils';
 import type { ArtistContentInput, PaginationInput } from '../provider.types';
+import { readOffsetPage } from '../shared/pagination.reader';
 import { saavnClient } from './saavn.client';
 import { mapAlbumBase, mapArtist, mapArtistSimilar, mapPlaylistBase, mapSong } from './saavn.mapper';
 import SAAVN_ROUTES from './saavn.routes';
@@ -38,76 +39,62 @@ export async function getByLink(link: string): Promise<Artist> {
     return mapArtist(assertData(res.data, '[Saavn] Artist not found', (d) => !d.artistId?.trim() || !d.name?.trim()));
 }
 
-export async function getSongs({
-    id,
-    limit,
-    offset,
-    page,
-    sortBy,
-    sortOrder,
-}: ArtistContentInput): Promise<Paginated<Song>> {
-    const res = await saavnClient.get<SaavnArtistSongsResponse>('/', {
-        params: {
-            artistId: id,
-            // ! Saavn artist endpoints are 0-based, unlike search and browse (1-based).
-            page: page - 1,
-            category: sortBy,
-            sort_order: sortOrder,
-            __call: SAAVN_ROUTES.ARTIST.SONGS,
-        },
-    });
-
-    const data = assertData(
-        res.data,
+export async function getSongs(params: ArtistContentInput): Promise<Paginated<Song>> {
+    return getArtistPage<SaavnArtistSongsResponse, Song>(
+        params,
+        SAAVN_ROUTES.ARTIST.SONGS,
         '[Saavn] Artist songs not found',
-        (d) =>
-            !d.artistId?.trim() || !d.name?.trim() || !Array.isArray(d.topSongs?.songs) || d.topSongs.songs.length === 0
+        (data) => {
+            const songs = data.topSongs;
+            return {
+                items: Array.isArray(songs?.songs) ? songs.songs.map(mapSong) : [],
+                total: songs?.total,
+                hasNext: !songs?.last_page,
+            };
+        }
     );
-
-    return createPaginatedResponse({
-        items: data.topSongs.songs.map(mapSong),
-        offset,
-        limit,
-        total: data.topSongs?.total ?? 0,
-        hasNext: !data.topSongs?.last_page,
-    });
 }
 
-export async function getAlbums({
-    id,
-    limit,
-    offset,
-    page,
-    sortBy,
-    sortOrder,
-}: ArtistContentInput): Promise<Paginated<Omit<Album, 'songs'>>> {
-    const res = await saavnClient.get<SaavnArtistAlbumsResponse>('/', {
-        params: {
-            artistId: id,
-            // ! Saavn artist endpoints are 0-based, unlike search and browse (1-based).
-            page: page - 1,
-            category: sortBy,
-            sort_order: sortOrder,
-            __call: SAAVN_ROUTES.ARTIST.ALBUMS,
-        },
-    });
-
-    const data = assertData(
-        res.data,
+export async function getAlbums(params: ArtistContentInput): Promise<Paginated<Omit<Album, 'songs'>>> {
+    return getArtistPage<SaavnArtistAlbumsResponse, Omit<Album, 'songs'>>(
+        params,
+        SAAVN_ROUTES.ARTIST.ALBUMS,
         '[Saavn] Artist albums not found',
-        (d) =>
-            !d.artistId?.trim() ||
-            !d.name?.trim() ||
-            !Array.isArray(d.topAlbums?.albums) ||
-            d.topAlbums.albums.length === 0
+        (data) => {
+            const albums = data.topAlbums;
+            return {
+                items: Array.isArray(albums?.albums) ? albums.albums.map(mapAlbumBase) : [],
+                total: albums?.total,
+                hasNext: !albums?.last_page,
+            };
+        }
     );
+}
 
-    return createPaginatedResponse({
-        items: data.topAlbums.albums.map(mapAlbumBase),
+async function getArtistPage<T extends { artistId: string; name: string }, U>(
+    { id, offset, limit, sortBy, sortOrder }: ArtistContentInput,
+    endpoint: string,
+    message: string,
+    map: (data: T) => { items: U[]; total?: number; hasNext: boolean }
+): Promise<Paginated<U>> {
+    const fetchPage = async (page: number) => {
+        const res = await saavnClient.get<T>('/', {
+            params: { artistId: id, page, category: sortBy, sort_order: sortOrder, __call: endpoint },
+        });
+        return map(assertData(res.data, message, (data) => !data.artistId?.trim() || !data.name?.trim()));
+    };
+
+    // The artist endpoints use fixed, zero-based pages and do not accept a page size.
+    const first = await fetchPage(0);
+    const pageSize = assertData(first.items, message).length;
+    if (first.total !== undefined && offset >= first.total) {
+        return createPaginatedResponse({ items: [], total: first.total, offset, limit, hasNext: false });
+    }
+    return readOffsetPage({
         offset,
         limit,
-        total: data.topAlbums?.total ?? 0,
-        hasNext: !data.topAlbums?.last_page,
+        pageSize,
+        fetchPage: (page) => (page === 0 ? Promise.resolve(first) : fetchPage(page)),
     });
 }
 
