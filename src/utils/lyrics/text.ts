@@ -2,7 +2,9 @@ import type { LyricBackgroundLine, LyricLine, LyricSyllable, LyricWord } from '.
 
 /* ------------------------------- Constants -------------------------------- */
 
+/** Default silence in milliseconds required to insert an instrumental marker. */
 export const MIN_INSTRUMENTAL_GAP_MS = 4_000;
+/** Estimated final word duration in milliseconds when a lyric has no following timing cue. */
 export const FINAL_WORD_TAIL_MS = 800;
 
 const RTL_SCRIPT_REGEX = /[\u0590-\u05FF\u0600-\u06FF\u0700-\u074F\u0750-\u077F\u0780-\u07BF\u08A0-\u08FF]/;
@@ -10,21 +12,31 @@ const RTL_SCRIPT_REGEX = /[\u0590-\u05FF\u0600-\u06FF\u0700-\u074F\u0750-\u077F\
 /** Syllable or untimed whitespace/punctuation token merged into words by {@link mergeSyllablePiecesToWords}. */
 export type TimedSyllablePiece = {
     text: string;
+    /** Start time in milliseconds, or `null` for an untimed token. */
     startMs: number | null;
+    /** End time in milliseconds, or `null` for an untimed token. */
     endMs: number | null;
 };
 
 /* ----------------------------- Timing & Script ---------------------------- */
 
 /**
- * Detects whether text contains right-to-left script characters (Arabic, Hebrew, Syriac, or Thaana).
+ * Checks for characters in the supported right-to-left script ranges.
+ *
+ * @example
+ * detectRtl('שלום'); // true
+ * detectRtl('Hello'); // false
  */
 export function detectRtl(text: string): boolean {
     return RTL_SCRIPT_REGEX.test(text);
 }
 
 /**
- * Converts fractional LRC sub-seconds (1, 2, or 3 digits) into milliseconds.
+ * Converts LRC fractional-second digits into milliseconds.
+ * @param fraction - Digits after the decimal separator. Missing digits represent zero. Extra digits are truncated.
+ *
+ * @example
+ * parseFractionalMs('25'); // 250
  */
 export function parseFractionalMs(fraction: string | undefined): number {
     if (!fraction) return 0;
@@ -35,6 +47,7 @@ export function parseFractionalMs(fraction: string | undefined): number {
 
 /**
  * Parses an LRC timestamp body (`mm:ss`, `mm:ss.xx`, `mm:ss.xxx`) into milliseconds.
+ * @returns Milliseconds from the start of the track, or `null` for an unrecognized timestamp body.
  *
  * @example
  * parseLrcTimestampMs('01:23.45') // 83450
@@ -51,6 +64,7 @@ export function parseLrcTimestampMs(timestamp: string): number | null {
 
 /**
  * Parses TTML clock expressions (`27.395`, `1:05.20`, `1:02:03.4`, `900ms`, `12s`) into milliseconds.
+ * @returns Rounded milliseconds, or `null` for an empty, nonnumeric, or unsupported expression.
  *
  * @example
  * parseTtmlTimeMs('1:05.20') // 65200
@@ -76,6 +90,12 @@ export function parseTtmlTimeMs(value: string | null | undefined): number | null
 
 /**
  * Formats milliseconds as `[mm:ss.xx]` (standard LRC) or `<mm:ss.xxx>` (enhanced A2 eLRC).
+ * @param ms - Finite time in milliseconds. Negative values are clamped to zero.
+ * @param kind - Timestamp format, defaulting to standard LRC.
+ *
+ * @example
+ * formatTimestamp(1259); // '[00:01.25]'
+ * formatTimestamp(1259, 'elrc'); // '<00:01.259>'
  */
 export function formatTimestamp(ms: number, kind: 'lrc' | 'elrc' = 'lrc'): string {
     const clamped = Math.max(0, Math.round(ms));
@@ -97,6 +117,12 @@ export function formatTimestamp(ms: number, kind: 'lrc' | 'elrc' = 'lrc'): strin
 /**
  * Merges timed syllable pieces into word runs at whitespace boundaries while
  * retaining multi-syllable splits on `word.syllables`.
+ *
+ * @example
+ * mergeSyllablePiecesToWords([
+ *     { text: 'hel', startMs: 0, endMs: 100 },
+ *     { text: 'lo', startMs: 100, endMs: 200 },
+ * ])[0].text; // 'hello'
  */
 export function mergeSyllablePiecesToWords(pieces: TimedSyllablePiece[]): LyricWord[] {
     const words: LyricWord[] = [];
@@ -183,8 +209,11 @@ function indexOfWordAtOffset(words: readonly LyricWord[], offset: number): numbe
 }
 
 /**
- * Splits trailing parenthetical backing vocals (e.g. `Hey (ooh)`) into `line.background`
- * when a dedicated backing vocal track is not already present.
+ * Separates trailing parenthetical backing vocals when the line has no existing backing track.
+ * For word-timed lines, the split must align with a word boundary to preserve timing.
+ *
+ * @example
+ * splitBackgroundVocals([{ text: 'Hey (ooh)' }])[0].background?.text; // '(ooh)'
  */
 export function splitBackgroundVocals(lines: readonly LyricLine[]): LyricLine[] {
     return lines.map((line) => {
@@ -237,6 +266,11 @@ function lineEffectiveEndMs(line: LyricLine): number | undefined {
 /**
  * Inserts instrumental break markers (`is_instrumental: true`, `text: ''`) for long
  * intro lead-ins or verified silences between lines with known end timings.
+ * @param lines - Lyric lines in playback order.
+ * @param minGapMs - Minimum silence to mark, in milliseconds.
+ *
+ * @example
+ * markInstrumentalGaps([{ text: 'Hello', start_ms: 5000 }])[0].end_ms; // 5000
  */
 export function markInstrumentalGaps(lines: readonly LyricLine[], minGapMs = MIN_INSTRUMENTAL_GAP_MS): LyricLine[] {
     if (lines.length === 0) return [];

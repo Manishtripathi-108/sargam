@@ -11,7 +11,6 @@ import type {
     DeezerSearchResponse,
     DeezerSearchTrack,
 } from '../../../types/lyrics';
-import { createHttpClient } from '../../../utils/http.utils';
 import {
     buildNormalizedLyrics,
     buildSearchQueries,
@@ -20,12 +19,13 @@ import {
     scoreTrackMatch,
     splitBackgroundVocals,
 } from '../../../utils/lyrics';
+import { createLyricsClient } from '../lyrics.http';
 import type { LyricsProvider, LyricsQuery, LyricsSearchQuery } from '../lyrics.types';
 import DEEZER_ROUTES from './deezer.routes';
 
 /* ------------------------------- Constants -------------------------------- */
 
-const client = createHttpClient({
+const client = createLyricsClient({
     browserHeaders: false,
     headers: { Accept: 'application/json' },
 });

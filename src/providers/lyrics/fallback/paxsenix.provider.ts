@@ -15,7 +15,6 @@ import type {
     PaxSenixResponse,
     PaxSenixWord,
 } from '../../../types/lyrics';
-import { createHttpClient } from '../../../utils/http.utils';
 import {
     buildNormalizedLyrics,
     markInstrumentalGaps,
@@ -29,6 +28,7 @@ import {
     splitBackgroundVocals,
     type TimedSyllablePiece,
 } from '../../../utils/lyrics';
+import { createLyricsClient } from '../lyrics.http';
 import type { LyricsProvider, LyricsQuery, LyricsSearchQuery } from '../lyrics.types';
 import ITUNES_SEARCH_URL from './paxsenix.routes';
 
@@ -36,7 +36,7 @@ import ITUNES_SEARCH_URL from './paxsenix.routes';
 
 const MAX_DURATION_DELTA_MS = 12_000;
 
-const client = createHttpClient({
+const client = createLyricsClient({
     browserHeaders: false,
     headers: { Accept: 'application/json, text/plain, */*' },
 });

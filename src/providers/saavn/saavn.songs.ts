@@ -44,9 +44,8 @@ export async function getByIds(ids: string | string[]): Promise<Song[]> {
         },
     });
 
-    return assertData(res.data?.songs, '[Saavn] Song not found', (songs) =>
-        songs.some((s) => !s.id?.trim() || !s.title?.trim())
-    ).map(mapSong);
+    const songs = res.data?.songs?.filter((song) => song?.id?.trim() && song.title?.trim());
+    return assertData(songs, '[Saavn] Songs not found').map(mapSong);
 }
 
 export async function getByLink(link: string): Promise<Song> {

@@ -31,7 +31,7 @@ docs: |
     **Tags:** `songs`  
     **Providers:** `saavn`, `gaana`, `qobuz`, `tidal`.
 
-    Fetches up to `50` comma-separated song IDs in a single call and returns `Song[]`. Validation rejects empty lists or more than 50 IDs (`400`).
+    Fetches up to `50` comma-separated song IDs in a single call and returns `Song[]`. Missing tracks are omitted when others are found. If all tracks are missing, the API returns `404`. Upstream failures fail the request. Validation rejects empty lists or more than 50 IDs (`400`).
 
     ### Query Parameters
     - `ids`: Comma-separated provider song IDs (1 to 50 IDs).

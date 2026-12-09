@@ -22,6 +22,7 @@ let userSession: UserSession = {
     subscription: null,
     isAuthenticated: false,
 };
+let sessionInitialization: Promise<boolean> | undefined;
 
 export const getUserSession = (): UserSession => ({ ...userSession });
 
@@ -55,8 +56,8 @@ export async function initFromEnv(): Promise<boolean> {
         try {
             await login({ email, password });
             return true;
-        } catch (error) {
-            console.error('Failed to login with email/password:', error);
+        } catch {
+            console.error('[Qobuz] Login with configured credentials failed');
             return false;
         }
     }
@@ -115,14 +116,17 @@ export async function getCurrentUser() {
     return assertData(res.data, '[Qobuz] Failed to get user info');
 }
 
-export function getAuthHeaders(): Record<string, string> {
-    const headers: Record<string, string> = {};
-
-    if (userSession.userAuthToken) {
-        headers['X-User-Auth-Token'] = userSession.userAuthToken;
+export async function ensureUserSession(): Promise<void> {
+    if (!isAuthenticated()) {
+        sessionInitialization ??= initFromEnv().finally(() => {
+            sessionInitialization = undefined;
+        });
+        await sessionInitialization;
     }
+}
 
-    return headers;
+export function getAuthHeaders(): Record<string, string> {
+    return userSession.userAuthToken ? { 'X-User-Auth-Token': userSession.userAuthToken } : {};
 }
 
 /**

@@ -1,4 +1,5 @@
 import { env } from '../config/env';
+import { lyricsProviderRegistry } from '../providers/lyrics';
 import { isTidalConfigured } from '../providers/tidal/tidal.client';
 import type {
     ApiDiscoveryPayload,
@@ -18,6 +19,9 @@ import {
     globalSearchQuery,
     linkQuery,
     listQuery,
+    lyricsProviderEnum,
+    lyricsQuery,
+    lyricsSearchQuery,
     paginatedProviderQuery,
     providerEnum,
     providerField,
@@ -183,6 +187,12 @@ const QUERY_PARAMS = {
     stationSongs: extractQueryParams(stationSongsQuery, {
         language: 'Radio station language',
     }),
+    lyrics: extractQueryParams(lyricsQuery, {
+        provider: 'Optional dedicated lyrics provider override',
+        duration: 'Track duration in milliseconds',
+        videoId: 'YouTube video ID for video-keyed lyrics providers',
+    }),
+    lyricsSearch: extractQueryParams(lyricsSearchQuery, { duration: 'Track duration in milliseconds' }),
 } as const;
 
 /* ------------------------ Provider Support Helpers ------------------------ */
@@ -324,7 +334,7 @@ const SONGS_FEATURE: ApiFeature = {
             path: '/api/songs/:id/suggestions',
             description: 'Get recommended next songs based on a track ID',
             queryParams: QUERY_PARAMS.suggestions,
-            providers: support(),
+            providers: support({ qobuz: unsupported('Song suggestions are not supported by this provider') }),
         },
         {
             method: 'GET',
@@ -696,6 +706,49 @@ const BROWSE_FEATURE: ApiFeature = {
 
 /* ---------------------------- Feature Catalog ----------------------------- */
 
+const getLyricsProviderSupport = (search: boolean) =>
+    Object.fromEntries(
+        lyricsProviderEnum.options.map((id) => {
+            const provider = lyricsProviderRegistry[id];
+            if (search && !provider.search)
+                return [id, unsupported('This lyrics provider does not offer track search')];
+            if (!provider.isConfigured()) return [id, unsupported('This lyrics provider is not configured')];
+            return [id, 'supported'];
+        })
+    ) as NonNullable<ApiFeature['routes'][number]['lyricsProviders']>;
+
+const getLyricsFeature = (): ApiFeature => {
+    const dedicatedLyrics = unsupported('This route uses dedicated lyrics providers');
+    const providers = support({
+        saavn: dedicatedLyrics,
+        gaana: dedicatedLyrics,
+        qobuz: dedicatedLyrics,
+        tidal: dedicatedLyrics,
+    });
+    return {
+        name: 'Lyrics',
+        description: 'Look up lyrics in a requested format or search for candidate tracks.',
+        routes: [
+            {
+                method: 'GET',
+                path: '/api/lyrics',
+                description: 'Look up lyrics by track metadata',
+                queryParams: QUERY_PARAMS.lyrics.map(cloneQueryParam),
+                providers,
+                lyricsProviders: getLyricsProviderSupport(false),
+            },
+            {
+                method: 'GET',
+                path: '/api/lyrics/search',
+                description: 'Search for lyrics track candidates',
+                queryParams: QUERY_PARAMS.lyricsSearch.map(cloneQueryParam),
+                providers,
+                lyricsProviders: getLyricsProviderSupport(true),
+            },
+        ],
+    };
+};
+
 const BASE_FEATURES: readonly ApiFeature[] = [
     RESOLVE_FEATURE,
     SEARCH_FEATURE,
@@ -744,5 +797,5 @@ export const getApiDiscovery = (): ApiDiscoveryPayload => ({
     version: API_VERSION,
     defaultProvider: DEFAULT_PROVIDER,
     providers: [...PROVIDERS],
-    features: applyRuntimeAvailability(BASE_FEATURES),
+    features: [...applyRuntimeAvailability(BASE_FEATURES), getLyricsFeature()],
 });

@@ -1,7 +1,6 @@
 import { env } from '../../../config/env';
 import type { NormalizedLyricsDocument } from '../../../types/core/lyrics.model';
 import type { SimpMusicApiResponse, SimpMusicEntry } from '../../../types/lyrics';
-import { createHttpClient } from '../../../utils/http.utils';
 import {
     buildNormalizedLyrics,
     markInstrumentalGaps,
@@ -10,13 +9,14 @@ import {
     parsePlainLyrics,
     splitBackgroundVocals,
 } from '../../../utils/lyrics';
+import { createLyricsClient } from '../lyrics.http';
 import type { LyricsProvider, LyricsQuery } from '../lyrics.types';
 
 /* ------------------------------- Constants -------------------------------- */
 
 const MAX_DURATION_DELTA_MS = 10_000;
 
-const client = createHttpClient({
+const client = createLyricsClient({
     browserHeaders: false,
     headers: { Accept: 'application/json' },
 });

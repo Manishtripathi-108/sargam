@@ -12,6 +12,7 @@ import {
 
 /* --------------------------------- Types ---------------------------------- */
 
+/** Timed lines and recognized track tags extracted from LRC or enhanced LRC text. */
 export interface ParsedLrcResult {
     lines: LyricLine[];
     hasWordSync: boolean;
@@ -81,8 +82,12 @@ function splitSingerPrefix(text: string): { singer?: string; cleanText: string }
 /* ----------------------------- LRC & eLRC Parsers ------------------------- */
 
 /**
- * Parses standard LRC (`[mm:ss.xx]line`) and enhanced A2 LRC (`<mm:ss.xx>word`),
- * preserving multi-timestamp lines, ID tags, `[bg: ...]` vocals, and instrumental breaks.
+ * Parses line-timed LRC with optional A2 word timestamps and backing vocals.
+ * Recognizes title, artist, and album tags and expands lines with multiple timestamps.
+ * @returns Parsed lines and tags. Without usable timestamps, `lines` is empty.
+ *
+ * @example
+ * parseLrc('[00:01.00]Hello').lines[0].start_ms; // 1000
  */
 export function parseLrc(rawLrc: string): ParsedLrcResult {
     const tags: ParsedLrcResult['tags'] = {};
@@ -207,7 +212,11 @@ export function parseLrc(rawLrc: string): ParsedLrcResult {
 }
 
 /**
- * Parses Enhanced A2 LRC (`<mm:ss.xx>word`), returning `null` if no word timing exists.
+ * Parses line-timed A2 enhanced LRC and requires at least one usable word timing.
+ * @returns Parsed timed lines, or `null` if the input provides no word-timed lyrics.
+ *
+ * @example
+ * parseEnhancedLrc('[00:01.00]<00:01.000>Hello<00:01.500>')?.hasWordSync; // true
  */
 export function parseEnhancedLrc(rawElrc: string): ParsedLrcResult | null {
     const parsed = parseLrc(rawElrc);
@@ -217,7 +226,10 @@ export function parseEnhancedLrc(rawElrc: string): ParsedLrcResult | null {
 /* ------------------------------- Plain Parser ----------------------------- */
 
 /**
- * Splits plain unsynced lyrics text into normalized {@link LyricLine} items.
+ * Converts plain lyrics or simple HTML-formatted lyrics into untimed, nonempty lines.
+ *
+ * @example
+ * parsePlainLyrics('Hello<br>world'); // [{ text: 'Hello' }, { text: 'world' }]
  */
 export function parsePlainLyrics(plainText: string): LyricLine[] {
     const lines = decodeTextEntities(plainText)
@@ -247,7 +259,11 @@ function unquoteYamlScalar(raw: string): string {
 }
 
 /**
- * Parses LRCLIB's `version: "1.0"` YAML `lyricsfile` word/syllable payload into {@link LyricLine} items.
+ * Reads the line and word timing sections of an LRCLIB v1 YAML `lyricsfile` payload.
+ * @returns Timed lines with optional duration in milliseconds and a syllable flag, or `null` if no lines were parsed.
+ *
+ * @example
+ * parseLrcLibFile('lines:\n- text: Hello\n  start_ms: 1000')?.lines[0].start_ms; // 1000
  */
 export function parseLrcLibFile(lyricsfile: string): {
     lines: LyricLine[];

@@ -1,7 +1,7 @@
 import type { LyricsSearchCandidate, NormalizedLyricsDocument } from '../../../types/core/lyrics.model';
 import type { KugouDownloadResponse, KugouSearchCandidate, KugouSearchResponse } from '../../../types/lyrics';
-import { createHttpClient } from '../../../utils/http.utils';
 import { buildSearchQueries, scoreTrackMatch, simplifyTrackName } from '../../../utils/lyrics';
+import { createLyricsClient } from '../lyrics.http';
 import type { LyricsProvider, LyricsQuery, LyricsSearchQuery } from '../lyrics.types';
 import { decryptKrc, parseKrcDocument } from './kugou.parser';
 import KUGOU_ROUTES from './kugou.routes';
@@ -10,7 +10,7 @@ import KUGOU_ROUTES from './kugou.routes';
 
 const MAX_DURATION_DELTA_MS = 12_000;
 
-const client = createHttpClient({
+const client = createLyricsClient({
     browserHeaders: false,
     headers: { Accept: 'application/json' },
 });

@@ -12,8 +12,12 @@ import { detectRtl, formatTimestamp } from './text';
 /* ----------------------------- Document Builder --------------------------- */
 
 /**
- * Constructs a clean {@link NormalizedLyricsDocument} omitting empty/undefined fields
- * so providers share one consistent normalized contract before requested-format serialization.
+ * Builds the internal lyrics document used by provider adapters and serializers.
+ * Optional text payloads are trimmed and empty metadata fields are omitted.
+ * @param params - Provider, timed or untimed lines, sync level, and optional native payloads and metadata.
+ *
+ * @example
+ * buildNormalizedLyrics({ provider: 'lrclib', syncLevel: 'unsynced', lines: [{ text: 'Hello' }] });
  */
 export function buildNormalizedLyrics(params: {
     provider: LyricsProviderId;
@@ -93,7 +97,12 @@ function serializeWordRuns(words: readonly LyricWord[] | undefined, fallbackText
 }
 
 /**
- * Serializes normalized lines (or upstream plain text override) into plain text.
+ * Uses the upstream plain text when available or joins the sung lead and backing lines.
+ * @returns Plain lyrics, an empty string for instrumental tracks without sung lyrics, or `null` if text is unavailable.
+ *
+ * @example
+ * toPlainText(buildNormalizedLyrics({ provider: 'lrclib', syncLevel: 'unsynced', lines: [{ text: 'Hello' }] }));
+ * // 'Hello'
  */
 export function toPlainText(doc: NormalizedLyricsDocument): string | null {
     if (doc.plain_text) return doc.plain_text;
@@ -105,7 +114,12 @@ export function toPlainText(doc: NormalizedLyricsDocument): string | null {
 }
 
 /**
- * Serializes normalized lines (or upstream LRC override) into standard `[mm:ss.xx]` LRC.
+ * Uses the upstream LRC when available or serializes timed lines in `[mm:ss.xx]` form.
+ * @returns LRC text, an empty string for a supported instrumental marker, or `null` if line timing is unavailable.
+ *
+ * @example
+ * toLrcText(buildNormalizedLyrics({ provider: 'lrclib', syncLevel: 'line', lines: [{ text: 'Hello', start_ms: 1000 }] }));
+ * // '[00:01.00]Hello'
  */
 export function toLrcText(doc: NormalizedLyricsDocument): string | null {
     if (doc.sync_level === 'unsynced' && !doc.lrc_text) {
@@ -133,7 +147,12 @@ export function toLrcText(doc: NormalizedLyricsDocument): string | null {
 }
 
 /**
- * Serializes word/syllable-timed lines into Enhanced A2 LRC (`[mm:ss.xx]<mm:ss.xxx>word`).
+ * Serializes a word- or syllable-timed document as A2 enhanced LRC.
+ * @returns Enhanced LRC text, or `null` when the sync level or available lines cannot supply it.
+ *
+ * @example
+ * toElrcText(buildNormalizedLyrics({ provider: 'lrclib', syncLevel: 'line', lines: [{ text: 'Hello', start_ms: 1000 }] }));
+ * // null
  */
 export function toElrcText(doc: NormalizedLyricsDocument): string | null {
     if (doc.sync_level !== 'word' && doc.sync_level !== 'syllable') return null;
@@ -161,8 +180,12 @@ export function toElrcText(doc: NormalizedLyricsDocument): string | null {
 /* ------------------------ Requested Format Resolution --------------------- */
 
 /**
- * Returns `true` when `doc` can genuinely fulfill the client's requested `format`
- * without fabricating timing or falling back to misleading data.
+ * Checks whether the document can produce the requested format with the available lyrics and timing.
+ * Empty text for an instrumental track can still be a supported result.
+ *
+ * @example
+ * const lyrics = buildNormalizedLyrics({ provider: 'lrclib', syncLevel: 'unsynced', lines: [{ text: 'Hello' }] });
+ * canServeLyricsFormat(lyrics, 'lrc'); // false
  */
 export function canServeLyricsFormat(doc: NormalizedLyricsDocument, format: LyricsFormat): boolean {
     switch (format) {
@@ -205,8 +228,12 @@ function buildCompactMeta(doc: NormalizedLyricsDocument, includeStructuralMeta: 
 }
 
 /**
- * Serializes {@link NormalizedLyricsDocument} strictly into the requested output format,
- * keeping track/provider metadata separated from content with zero format duplication.
+ * Builds the API payload with one requested format and a separate metadata object.
+ * Call {@link canServeLyricsFormat} first to establish that the selected format is available.
+ *
+ * @example
+ * const lyrics = buildNormalizedLyrics({ provider: 'lrclib', syncLevel: 'unsynced', lines: [{ text: 'Hello' }] });
+ * serializeLyricsResponse(lyrics, 'plain').lyrics; // { format: 'plain', sync_level: 'unsynced', content: 'Hello' }
  */
 export function serializeLyricsResponse(doc: NormalizedLyricsDocument, format: LyricsFormat): LyricsLookupResponse {
     const meta = buildCompactMeta(doc, format === 'structured');

@@ -1,13 +1,13 @@
 import { env } from '../../../config/env';
 import type { NormalizedLyricsDocument } from '../../../types/core/lyrics.model';
 import type { BetterLyricsApiResponse } from '../../../types/lyrics';
-import { createHttpClient } from '../../../utils/http.utils';
 import { normalizeTtmlResponse } from '../../../utils/lyrics';
+import { createLyricsClient } from '../lyrics.http';
 import type { LyricsProvider, LyricsQuery } from '../lyrics.types';
 
 /* ------------------------------- Client ----------------------------------- */
 
-const client = createHttpClient({
+const client = createLyricsClient({
     browserHeaders: false,
     headers: { Accept: 'application/json' },
 });

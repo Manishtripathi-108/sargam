@@ -5,6 +5,7 @@ import { AppError, assertData } from '../../utils/error.utils';
 import { createPaginatedResponse } from '../../utils/pagination.utils';
 import { extractId } from '../../utils/url.utils';
 import type { PaginationInput } from '../provider.types';
+import { fetchSongsByIds } from '../shared/songs.batch';
 import { tidalClient } from './tidal.client';
 import { mapSong } from './tidal.mapper';
 import TIDAL_ROUTES from './tidal.routes';
@@ -16,10 +17,7 @@ export async function getById(id: string): Promise<Song> {
 }
 
 export async function getByIds(ids: string | string[]): Promise<Song[]> {
-    const idList = Array.isArray(ids) ? ids : ids.split(',').map((id) => id.trim());
-    const tracks = await Promise.all(idList.map((id) => getById(id).catch(() => null)));
-
-    return tracks.filter((track): track is Song => track !== null);
+    return fetchSongsByIds(ids, getById, '[Tidal] Tracks not found');
 }
 
 export async function getByLink(link: string): Promise<Song> {

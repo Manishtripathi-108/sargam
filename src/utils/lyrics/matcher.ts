@@ -21,6 +21,9 @@ export function simplifyTrackName(name: string): string {
 /**
  * Builds ordered deduplicated search query strings from track metadata,
  * expanding primary artist fallbacks when multiple artists are listed.
+ *
+ * @example
+ * buildSearchQueries('Blinding Lights', 'The Weeknd'); // ['Blinding Lights The Weeknd', 'Blinding Lights']
  */
 export function buildSearchQueries(title: string, artist?: string, album?: string): string[] {
     const queries: string[] = [];
@@ -61,8 +64,12 @@ export function buildSearchQueries(title: string, artist?: string, album?: strin
 /* ------------------------------- Scoring ---------------------------------- */
 
 /**
- * Scores a candidate track against requested query metadata (`title`, `artist`, `album`,
- * `durationMs`, and `isrc`), boosting exact ISRC, exact title/artist, and close duration.
+ * Ranks candidate tracks using title, artist, album, duration, and ISRC agreement.
+ * @param params - Candidate and query metadata. Both duration fields are in milliseconds.
+ * @returns A relative ranking score. Higher values indicate stronger agreement, and large duration differences can subtract points.
+ *
+ * @example
+ * scoreTrackMatch({ candidateTitle: 'Hello', queryTitle: 'Hello' }); // 80
  */
 export function scoreTrackMatch(params: {
     candidateTitle: string;

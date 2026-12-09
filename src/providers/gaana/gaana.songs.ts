@@ -11,6 +11,7 @@ import { AppError, assertData } from '../../utils/error.utils';
 import { buildStreamItemsFromAudio, selectPreferredStream } from '../../utils/stream.utils';
 import { extractId } from '../../utils/url.utils';
 import type { PaginationInput } from '../provider.types';
+import { fetchSongsByIds } from '../shared/songs.batch';
 import { getSongs as getArtistSongs } from './gaana.artists';
 import { gaanaCdnClient, gaanaClient, gaanaRecClient, gaanaStreamClient, gaanaV2Client } from './gaana.client';
 import { mapSong, stripHtmlTags } from './gaana.mapper';
@@ -56,13 +57,7 @@ export async function getById(seokey: string): Promise<Song> {
 }
 
 export async function getByIds(ids: string | string[]): Promise<Song[]> {
-    const idList = (Array.isArray(ids) ? ids : ids.split(',')).map((id) => id.trim()).filter(Boolean);
-
-    const results = await Promise.all(idList.map((id) => getById(id).catch(() => null)));
-    return assertData(
-        results.filter((song): song is Song => song !== null),
-        '[Gaana] Song not found'
-    );
+    return fetchSongsByIds(ids, getById, '[Gaana] Songs not found');
 }
 
 export async function getByLink(link: string): Promise<Song> {

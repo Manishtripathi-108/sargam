@@ -23,6 +23,7 @@ import { kpoeProvider } from './fallback/kpoe.provider';
 import { lyricsPlusProvider } from './fallback/lyricsplus.provider';
 import { paxSenixProvider } from './fallback/paxsenix.provider';
 import { simpMusicProvider } from './fallback/simpmusic.provider';
+import { lyricsTimeout, lyricsUpstreamError, runLyricsProvider } from './lyrics.http';
 import type { LyricsLookupOptions, LyricsProvider, LyricsQuery, LyricsSearchQuery } from './lyrics.types';
 
 /* -------------------------------- Registry -------------------------------- */
@@ -135,49 +136,48 @@ function isSatisfactoryTierHit(doc: NormalizedLyricsDocument, format: LyricsForm
 
 /* ------------------------- Bounded Concurrent Tier ------------------------- */
 
+type TierResult<T> = { hits: T[]; failure?: AppError };
+
 /**
  * Runs a tier concurrently while arming a short settle grace window once at least one
  * satisfactory hit arrives, so hanging/blocked peers cannot stall responsive providers.
  */
 async function executeWithGrace<T>(
     tasks: ReadonlyArray<(signal: AbortSignal) => Promise<T | null>>,
-    hasSatisfactoryResult: (value: T) => boolean
-): Promise<T[]> {
-    if (tasks.length === 0) return [];
+    hasSatisfactoryResult: (value: T) => boolean,
+    deadline: AbortSignal
+): Promise<TierResult<T>> {
+    const outcome: TierResult<T> = { hits: [] };
+    if (tasks.length === 0 || deadline.aborted) return outcome;
 
     const controller = new AbortController();
-    const collected: T[] = [];
     let settledCount = 0;
-    let graceTimer: NodeJS.Timeout | null = null;
+    let graceTimer: NodeJS.Timeout | undefined;
 
     return new Promise((resolve) => {
         const finish = () => {
-            if (graceTimer) {
-                clearTimeout(graceTimer);
-                graceTimer = null;
-            }
-            if (!controller.signal.aborted) {
-                controller.abort();
-            }
-            resolve(collected);
+            clearTimeout(graceTimer);
+            deadline.removeEventListener('abort', finish);
+            controller.abort();
+            resolve(outcome);
         };
 
+        deadline.addEventListener('abort', finish, { once: true });
         for (const runTask of tasks) {
-            void runTask(controller.signal)
+            void runLyricsProvider(controller.signal, runTask)
                 .then((result) => {
-                    if (result !== null) {
-                        collected.push(result);
-                        if (hasSatisfactoryResult(result) && !graceTimer) {
-                            graceTimer = setTimeout(finish, getGraceWindowMs());
-                        }
-                    }
+                    if (controller.signal.aborted || result === null) return;
+                    outcome.hits.push(result);
+                    if (hasSatisfactoryResult(result)) graceTimer ??= setTimeout(finish, getGraceWindowMs());
                 })
-                .catch(() => undefined)
+                .catch((error: unknown) => {
+                    if (controller.signal.aborted) return;
+                    const failure = lyricsUpstreamError(error);
+                    if (failure && (!outcome.failure || failure.statusCode === 504)) outcome.failure = failure;
+                })
                 .finally(() => {
                     settledCount++;
-                    if (settledCount === tasks.length) {
-                        finish();
-                    }
+                    if (settledCount === tasks.length && !controller.signal.aborted) finish();
                 });
         }
     });
@@ -201,6 +201,12 @@ export async function fetchLyrics(
     query: LyricsQuery,
     options: LyricsLookupOptions = {}
 ): Promise<LyricsLookupResponse> {
+    const deadline = AbortSignal.timeout(env.HTTP_TIMEOUT_MS);
+    const lookup = (provider: LyricsProvider) => async (signal: AbortSignal) => {
+        const doc = await provider.getLyrics(query, signal);
+        return doc && canServeLyricsFormat(doc, query.format) ? doc : null;
+    };
+
     if (options.provider) {
         const provider = resolveLyricsProvider(options.provider);
         if (!provider.isConfigured()) {
@@ -213,8 +219,13 @@ export async function fetchLyrics(
             throw new AppError(`[${provider.name}] videoId query parameter is required`, 400);
         }
 
-        const doc = await provider.getLyrics(query);
-        if (!doc || !canServeLyricsFormat(doc, query.format)) {
+        const {
+            hits: [doc],
+            failure,
+        } = await executeWithGrace([lookup(provider)], () => false, deadline);
+        if (!doc) {
+            if (deadline.aborted) throw lyricsTimeout();
+            if (failure) throw failure;
             throw new AppError(`[${provider.name}] Lyrics not found in '${query.format}' format`, 404);
         }
 
@@ -222,8 +233,10 @@ export async function fetchLyrics(
     }
 
     const collectedHits: NormalizedLyricsDocument[] = [];
+    let failure: AppError | undefined;
 
     for (const tierIds of PROVIDER_TIERS) {
+        if (deadline.aborted) break;
         const eligible = tierIds
             .map((id) => lyricsProviderRegistry[id])
             .filter(
@@ -235,19 +248,23 @@ export async function fetchLyrics(
 
         if (eligible.length === 0) continue;
 
-        const tierHits = await executeWithGrace(
-            eligible.map((provider) => (signal) => provider.getLyrics(query, signal)),
-            (doc) => isSatisfactoryTierHit(doc, query.format)
+        const outcome = await executeWithGrace(
+            eligible.map(lookup),
+            (doc) => isSatisfactoryTierHit(doc, query.format),
+            deadline
         );
-        collectedHits.push(...tierHits);
+        if (outcome.failure && (!failure || outcome.failure.statusCode === 504)) failure = outcome.failure;
+        collectedHits.push(...outcome.hits);
 
-        if (tierHits.some((doc) => isSatisfactoryTierHit(doc, query.format))) {
+        if (outcome.hits.some((doc) => isSatisfactoryTierHit(doc, query.format))) {
             break;
         }
     }
 
     const winner = selectBestLyricsDocument(collectedHits, query.format, query);
     if (!winner) {
+        if (deadline.aborted) throw lyricsTimeout();
+        if (failure) throw failure;
         throw new AppError(`Lyrics in '${query.format}' format not found for "${query.title}"`, 404);
     }
 
@@ -259,33 +276,33 @@ export async function fetchLyrics(
  * without returning lyrics bodies, falling back to searchable secondary proxies only on empty results.
  */
 export async function searchLyricsCandidates(query: LyricsSearchQuery): Promise<LyricsSearchResponse> {
-    const primaryProviders = [...PROVIDER_TIERS[0], ...PROVIDER_TIERS[1]]
-        .map((id) => lyricsProviderRegistry[id])
-        .filter((provider) => provider.isConfigured() && Boolean(provider.search));
-
-    const primaryBatches = await executeWithGrace(
-        primaryProviders.map((provider) => async (signal) => {
-            const list = await provider.search!(query, signal);
-            return list.length > 0 ? list : null;
-        }),
-        (batch) => batch.length > 0
-    );
-
-    let candidates = primaryBatches.flat();
-
-    if (candidates.length === 0) {
-        const fallbackProviders = PROVIDER_TIERS[2]
+    const deadline = AbortSignal.timeout(env.HTTP_TIMEOUT_MS);
+    const searchProviders = (ids: readonly LyricsProviderId[]) => {
+        const providers = ids
             .map((id) => lyricsProviderRegistry[id])
             .filter((provider) => provider.isConfigured() && Boolean(provider.search));
 
-        const fallbackBatches = await executeWithGrace(
-            fallbackProviders.map((provider) => async (signal) => {
+        return executeWithGrace(
+            providers.map((provider) => async (signal) => {
                 const list = await provider.search!(query, signal);
                 return list.length > 0 ? list : null;
             }),
-            (batch) => batch.length > 0
+            (batch) => batch.length > 0,
+            deadline
         );
-        candidates = fallbackBatches.flat();
+    };
+
+    const primary = await searchProviders([...PROVIDER_TIERS[0], ...PROVIDER_TIERS[1]]);
+    let candidates = primary.hits.flat();
+    if (candidates.length === 0) {
+        const fallback = await searchProviders(PROVIDER_TIERS[2]);
+        candidates = fallback.hits.flat();
+        if (candidates.length === 0) {
+            if (deadline.aborted) throw lyricsTimeout();
+            const failure =
+                primary.failure?.statusCode === 504 ? primary.failure : (fallback.failure ?? primary.failure);
+            if (failure) throw failure;
+        }
     }
 
     const deduped = new Map<string, LyricsSearchCandidate>();

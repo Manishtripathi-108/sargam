@@ -7,8 +7,8 @@ import type {
     QQMusicSmartboxResponse,
     QQMusicSongItem,
 } from '../../../types/lyrics';
-import { createHttpClient } from '../../../utils/http.utils';
 import { buildSearchQueries, scoreTrackMatch } from '../../../utils/lyrics';
+import { createLyricsClient } from '../lyrics.http';
 import type { LyricsProvider, LyricsQuery, LyricsSearchQuery } from '../lyrics.types';
 import { processQQMusicLyricPayload, signQQPayload } from './qqmusic.crypto';
 import { parseQQMusicLyrics } from './qqmusic.parser';
@@ -17,7 +17,7 @@ import crypto from 'node:crypto';
 
 /* ------------------------------- Constants -------------------------------- */
 
-const client = createHttpClient({
+const client = createLyricsClient({
     browserHeaders: false,
     headers: { Accept: 'application/json' },
 });

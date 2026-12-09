@@ -61,3 +61,4 @@ docs: |
     - `data.lyrics`: `{ format, sync_level, content }` for text formats or `{ format: 'structured', sync_level, lines }` for structured JSON
     - `data.meta`: `provider`, `upstream_source`, `provider_id`, track metadata (`title`, `artist`, `album`, `duration_ms`, `isrc`), `language`, `is_rtl`, `instrumental`, `songwriters`, `copyright`, `licence`, `agents`, `sections`, `translations`
     - Explicit `?provider=` errors: `501` if unconfigured, `400` if `videoId` is required (`simpmusic`) but missing, `404` if format is unsupported or not found
+    - Upstream failures return `502`, and timeouts return `504`, when no provider can fulfill the request.

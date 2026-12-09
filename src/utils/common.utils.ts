@@ -2,16 +2,19 @@ import { IMAGE_FALLBACKS } from '../constants/common.constants';
 import type { ImageAsset } from '../types/core/image.model';
 
 /**
- * Safely converts a given value to a number.
- * Returns 0 if the value is null, undefined, or cannot be converted.
- * @param value - The value to convert to a number.
- * @returns The converted number, or 0 if the conversion fails.
+ * Converts a provider value using JavaScript's `Number` coercion.
+ * @param value - Numeric value or string from a provider payload.
+ * @returns Zero for `null` or `undefined`. Unparseable strings produce `NaN`.
+ *
+ * @example
+ * safeParseNumber('42'); // 42
+ * safeParseNumber('unavailable'); // NaN
  */
 export const safeParseNumber = (value?: string | number | null): number => Number(value ?? 0);
 
 /**
- * Decodes common HTML and XML character entities in a single pass.
- * Decodes `&amp;` last so double-encoded inputs such as `&amp;#x27;` stay intact.
+ * Decodes common named and numeric HTML and XML character entities.
+ * The named ampersand is decoded last, so `&amp;#x27;` becomes `&#x27;`.
  *
  * @param value - Input text possibly containing HTML/XML entities.
  * @returns The decoded text.
@@ -39,17 +42,24 @@ export const decodeTextEntities = (value: string): string => {
 };
 
 /**
- * Decodes HTML/XML entities from an optional string, returning `null` when absent.
+ * Decodes HTML and XML entities in optional provider metadata.
  *
  * @param value - The string to decode from HTML/XML entities.
- * @returns The decoded string, or `null` if the input is `null` or `undefined`.
+ * @returns The decoded string, or `null` for `undefined`, `null`, or an empty string.
+ *
+ * @example
+ * decodeHtmlEntities('Rock &amp; Roll'); // 'Rock & Roll'
+ * decodeHtmlEntities(''); // null
  */
 export const decodeHtmlEntities = (value?: string | null): string | null => (value ? decodeTextEntities(value) : null);
 
 /**
- * Returns an ImageAsset with all quality levels set to the fallback audio cover image.
- * Used when no image is provided for an audio entity.
- * @returns An ImageAsset with low, medium, high, ultra, and original fields set to the fallback image.
+ * Supplies a cover asset when an audio entity has no provider artwork.
+ * @returns An image asset with the same fallback URL at every quality level.
+ *
+ * @example
+ * const artwork = createFallbackImageAsset();
+ * artwork.low === artwork.original; // true
  */
 export const createFallbackImageAsset = (): ImageAsset => ({
     low: IMAGE_FALLBACKS.AUDIO_COVER,

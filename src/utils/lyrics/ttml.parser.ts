@@ -30,6 +30,7 @@ type XmlElementNode = {
 };
 type XmlNode = XmlTextNode | XmlElementNode;
 
+/** Timed lines and document metadata extracted from an Apple-style TTML document. */
 export interface ParsedTtmlResult {
     lines: LyricLine[];
     sync_level: LyricsSyncLevel;
@@ -190,8 +191,11 @@ function collectParagraphPieces(
 /* ------------------------------- TTML Parser ------------------------------ */
 
 /**
- * Parses an Apple Music TTML XML document into structured {@link LyricLine} items and rich metadata.
- * Returns `null` when XML is invalid or produces no lines.
+ * Extracts timed lines and metadata from the supported Apple Music TTML subset.
+ * @returns Parsed lyrics, or `null` if no TTML root or usable lyric lines are found.
+ *
+ * @example
+ * parseTtml('<tt><body><p begin="1s" end="2s">Hello</p></body></tt>')?.lines[0].text; // 'Hello'
  */
 export function parseTtml(ttmlXml: string): ParsedTtmlResult | null {
     const root = parseXmlTree(ttmlXml);
@@ -368,8 +372,12 @@ export function parseTtml(ttmlXml: string): ParsedTtmlResult | null {
 /* ----------------------------- TTML Normalization ------------------------- */
 
 /**
- * Converts a raw Apple TTML XML string into a normalized {@link NormalizedLyricsDocument},
- * preserving native XML alongside word/syllable structure and structural metadata.
+ * Stores the native TTML XML alongside parsed timings and metadata for API serialization.
+ * @param params - Provider, raw XML, optional upstream source, and supplementary metadata.
+ * @returns A normalized document, or `null` if the parser found no usable TTML lyrics.
+ *
+ * @example
+ * normalizeTtmlResponse({ provider: 'applemusic', ttml: '<tt><body><p begin="1s">Hello</p></body></tt>' });
  */
 export function normalizeTtmlResponse(params: {
     provider: LyricsProviderId;

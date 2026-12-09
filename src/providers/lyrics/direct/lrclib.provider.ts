@@ -6,9 +6,9 @@ import type {
     NormalizedLyricsDocument,
 } from '../../../types/core/lyrics.model';
 import type { LrcLibApiRecord } from '../../../types/lyrics';
-import { createHttpClient } from '../../../utils/http.utils';
 import {
     buildNormalizedLyrics,
+    canServeLyricsFormat,
     parseLrc,
     parseLrcLibFile,
     parsePlainLyrics,
@@ -16,6 +16,7 @@ import {
     simplifyTrackName,
     splitBackgroundVocals,
 } from '../../../utils/lyrics';
+import { createLyricsClient } from '../lyrics.http';
 import type { LyricsProvider, LyricsQuery, LyricsSearchQuery } from '../lyrics.types';
 import LRCLIB_ROUTES from './lrclib.routes';
 
@@ -23,7 +24,7 @@ import LRCLIB_ROUTES from './lrclib.routes';
 
 const MAX_DURATION_DELTA_MS = 15_000;
 
-const client = createHttpClient({
+const client = createLyricsClient({
     browserHeaders: false,
     headers: {
         Accept: 'application/json',
@@ -162,25 +163,37 @@ async function searchRaw(
     }
 }
 
-function pickBestCandidate(records: LrcLibApiRecord[], query: LyricsQuery): LrcLibApiRecord | null {
-    let best: LrcLibApiRecord | null = null;
+function normalizeMatchText(value: string): string {
+    const normalized = value.normalize('NFKC').toLowerCase().trim();
+    return normalized.replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').trim() || normalized;
+}
+
+function splitArtists(value: string): string[] {
+    return value
+        .split(/[,;&]|\s+(?:\/|feat\.?|ft\.?|featuring|x)\s+/i)
+        .map(normalizeMatchText)
+        .filter(Boolean);
+}
+
+function pickBestCandidate(records: LrcLibApiRecord[], query: LyricsQuery): NormalizedLyricsDocument | null {
+    const title = normalizeMatchText(simplifyTrackName(query.title));
+    const artists = splitArtists(query.artist);
+    let best: NormalizedLyricsDocument | null = null;
     let bestScore = -Infinity;
 
     for (const rec of records) {
-        const hasAnyLyrics = Boolean(
-            rec.lyricsfile || rec.syncedLyrics?.trim() || rec.plainLyrics?.trim() || rec.instrumental
-        );
-        if (!hasAnyLyrics) continue;
+        if (!rec.trackName || !rec.artistName || !title) continue;
+        const matchingTitle = normalizeMatchText(simplifyTrackName(rec.trackName)) === title;
+        const matchingArtist = splitArtists(rec.artistName).some((artist) => artists.includes(artist));
+        if (!matchingTitle || !matchingArtist) continue;
 
         const recDurationMs = typeof rec.duration === 'number' && rec.duration > 0 ? rec.duration * 1_000 : null;
-        if (
-            query.durationMs &&
-            query.durationMs > 0 &&
-            recDurationMs &&
-            Math.abs(recDurationMs - query.durationMs) > MAX_DURATION_DELTA_MS
-        ) {
-            continue;
-        }
+        const differsInDuration = Boolean(
+            query.durationMs && recDurationMs && Math.abs(recDurationMs - query.durationMs) > MAX_DURATION_DELTA_MS
+        );
+        if (differsInDuration) continue;
+        const doc = mapLrcLibRecord(rec);
+        if (!doc || !canServeLyricsFormat(doc, query.format)) continue;
 
         let score = scoreTrackMatch({
             candidateTitle: rec.trackName,
@@ -194,13 +207,13 @@ function pickBestCandidate(records: LrcLibApiRecord[], query: LyricsQuery): LrcL
         });
 
         // Prefer sync granularity matching requested format (`elrc` prefers word sync, `lrc`/`structured` prefer synced).
-        if (rec.hasWordSync || rec.lyricsfile) score += query.format === 'elrc' ? 40 : 25;
-        else if (rec.syncedLyrics?.trim()) score += 15;
+        if (doc.sync_level === 'word' || doc.sync_level === 'syllable') score += query.format === 'elrc' ? 40 : 25;
+        else if (doc.sync_level === 'line') score += 15;
         else if (rec.plainLyrics?.trim()) score += 5;
 
         if (score > bestScore) {
             bestScore = score;
-            best = rec;
+            best = doc;
         }
     }
 
@@ -225,7 +238,7 @@ export const lrclibProvider: LyricsProvider = {
         const exact = await fetchExact(query, query.title, signal);
         if (exact) {
             const mapped = mapLrcLibRecord(exact);
-            if (mapped) return mapped;
+            if (mapped && canServeLyricsFormat(mapped, query.format)) return mapped;
         }
 
         const simplified = simplifyTrackName(query.title);
@@ -233,17 +246,16 @@ export const lrclibProvider: LyricsProvider = {
             const simplifiedExact = await fetchExact(query, simplified, signal);
             if (simplifiedExact) {
                 const mapped = mapLrcLibRecord(simplifiedExact);
-                if (mapped) return mapped;
+                if (mapped && canServeLyricsFormat(mapped, query.format)) return mapped;
             }
         }
 
-        let candidates = await searchRaw({ trackName: query.title, artistName: query.artist }, signal);
-        if (candidates.length === 0) {
-            candidates = await searchRaw({ q: `${simplified} ${query.artist}`.trim() }, signal);
-        }
-
+        const candidates = await searchRaw({ trackName: query.title, artistName: query.artist }, signal);
         const best = pickBestCandidate(candidates, query);
-        return best ? mapLrcLibRecord(best) : null;
+        if (best || signal?.aborted) return best;
+
+        const broaderCandidates = await searchRaw({ q: `${simplified} ${query.artist}`.trim() }, signal);
+        return pickBestCandidate(broaderCandidates, query);
     },
 
     async search(query: LyricsSearchQuery, signal?: AbortSignal): Promise<LyricsSearchCandidate[]> {

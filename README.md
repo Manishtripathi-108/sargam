@@ -25,10 +25,10 @@ Vercel uses its native Fastify preset (`vercel.json` with `"framework": "fastify
 
 - **Isolated Vercel files**: Only [vercel.json](vercel.json) and [app.mjs](app.mjs) are Vercel-specific (delete both if you stop deploying to Vercel). `vercel.json` runs `npx tsdown src/app.ts --no-config --target node22.0.0 --no-clean` to bundle [src/app.ts](src/app.ts) into `dist/app.mjs`, and [app.mjs](app.mjs) forwards Vercel requests via `app.ready()` and `app.server.emit('request', req, res)`.
 - **Standalone Node**: [src/app.ts](src/app.ts) exposes `GET /` and exports `app`, while [src/server.ts](src/server.ts) runs `app.listen()` for `npm run dev` / `npm start` (`npm run build` via [tsdown.config.ts](tsdown.config.ts)).
-- **Node version**: `engines.node` requires `>=22.0.0` (matches `node:process` `loadEnvFile()` support).
+- **Node version**: Use Node 22.18+ on the 22.x line, 24.11+ on the 24.x line, or 26+. The minimum versions match the build toolchain.
 - **Environment variables**: `src/config/env.ts` validates configuration eagerly at startup, so set these in Vercel Project Settings (**Runtime** environment) before deploying:
     - **Required**: `CLIENT_URLS`, `GAANA_DECRYPTION_KEY`, `SAAVN_DECRYPTION_KEY`, `QOBUZ_APP_ID`
-    - **Optional provider/runtime**: `QOBUZ_APP_SECRET` (recommended to avoid scraping `play.qobuz.com` on cold starts), `QOBUZ_USER_AUTH_TOKEN`, `QOBUZ_USER_ID`, `QOBUZ_EMAIL`, `QOBUZ_PASSWORD`, `TIDAL_CLIENT_ID`, `TIDAL_CLIENT_SECRET`, `TIDAL_COUNTRY_CODE`, `LOG_LEVEL`, `HTTP_TIMEOUT_MS`
+    - **Optional provider/runtime**: `QOBUZ_APP_SECRET` (used to sign native stream requests), `QOBUZ_USER_AUTH_TOKEN`, `QOBUZ_USER_ID`, `QOBUZ_EMAIL`, `QOBUZ_PASSWORD`, `TIDAL_CLIENT_ID`, `TIDAL_CLIENT_SECRET`, `TIDAL_COUNTRY_CODE`, `LOG_LEVEL`, `HTTP_TIMEOUT_MS`
 
 ### Notes
 

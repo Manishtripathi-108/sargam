@@ -8,6 +8,7 @@ import axios, {
     type RawAxiosRequestHeaders,
 } from 'axios';
 
+/** Per-client defaults and interceptor hooks for {@link createHttpClient}. */
 export type HttpClientOptions = {
     /** Base URL for all requests made by this client (omit when passing absolute URLs per request) */
     baseURL?: string;
@@ -41,13 +42,18 @@ export type HttpClientOptions = {
     onResponseError?: (error: unknown) => unknown;
 };
 
+/**
+ * Recognizes Axios timeouts reported as `ECONNABORTED` or `ETIMEDOUT`.
+ *
+ * @example
+ * isHttpTimeoutError(new AxiosError('Timed out', 'ETIMEDOUT')); // true
+ */
 export function isHttpTimeoutError(error: unknown): boolean {
     return isAxiosError(error) && (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT');
 }
 
 /**
- * Safely merges default query parameters onto an outgoing Axios request config
- * without overwriting explicit per-request parameters.
+ * Updates the outgoing Axios config with default query parameters while preserving request overrides.
  *
  * @param config - The outgoing Axios request config.
  * @param defaults - Default query parameter key-value pairs to apply when absent.
@@ -74,9 +80,9 @@ export function mergeRequestParams(config: InternalAxiosRequestConfig, defaults:
  *
  * @example
  * ```ts
- * export const gaanaClient = createHttpClient({
- *     baseURL: GAANA_ROUTES.BASE,
- *     headers: { Origin: 'https://gaana.com', Referer: 'https://gaana.com/' },
+ * const client = createHttpClient({
+ *     baseURL: 'https://provider.example',
+ *     headers: { Accept: 'application/json' },
  *     params: { country: 'IN' },
  * });
  * ```

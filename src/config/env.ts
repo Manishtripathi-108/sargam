@@ -99,7 +99,7 @@ export const envSchema = z.object({
     ),
 
     /* --------------------------------- Lyrics --------------------------------- */
-    // * Global `HTTP_TIMEOUT_MS` controls all lyrics provider requests; no per-provider timeout overrides.
+    // * `HTTP_TIMEOUT_MS` also bounds the complete lyrics lookup or search across providers.
     LRCLIB_BASE_URL: optionalString,
     QQ_COOKIE: optionalString,
 

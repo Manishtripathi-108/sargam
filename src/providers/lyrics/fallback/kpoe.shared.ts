@@ -8,7 +8,6 @@ import type {
     NormalizedLyricsDocument,
 } from '../../../types/core/lyrics.model';
 import type { KpoeResponse } from '../../../types/lyrics';
-import { createHttpClient } from '../../../utils/http.utils';
 import {
     buildNormalizedLyrics,
     markInstrumentalGaps,
@@ -17,13 +16,14 @@ import {
     splitBackgroundVocals,
     type TimedSyllablePiece,
 } from '../../../utils/lyrics';
+import { createLyricsClient } from '../lyrics.http';
 import type { LyricsQuery } from '../lyrics.types';
 
 /* ------------------------------- Constants -------------------------------- */
 
 const KPOE_SOURCE_ORDER = 'apple,lyricsplus,musixmatch,spotify,musixmatch-word';
 
-const client = createHttpClient({
+const client = createLyricsClient({
     browserHeaders: false,
     headers: { Accept: 'application/json' },
 });

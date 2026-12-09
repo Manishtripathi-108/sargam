@@ -12,7 +12,7 @@ const STREAM_QUALITY_FALLBACKS: Record<StreamQuality, readonly StreamQuality[]> 
 };
 
 /**
- * Selects the closest matching stream item from available streams using a deterministic fallback order.
+ * Checks the configured fallback order for a quality tier before using the first available stream.
  *
  * @param streams - Available streams for a track.
  * @param quality - Desired stream quality tier.
@@ -85,8 +85,8 @@ export function buildStreamItemsFromAudio({
 /**
  * Normalizes a sample rate value that may be expressed in kHz (e.g., `44.1`, `96`) into Hz (`44100`, `96000`).
  *
- * @param rate - Raw sample rate in Hz or kHz.
- * @returns Sample rate in Hz as an integer, or `null` when unavailable.
+ * @param rate - Positive, finite rate in Hz or kHz. Values below `1000` are treated as kHz.
+ * @returns Rounded sample rate in Hz, or `null` for a missing, zero, or negative rate.
  *
  * @example
  * ```ts

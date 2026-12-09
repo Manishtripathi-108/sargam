@@ -25,6 +25,7 @@ import type {
 import { assertData } from '../../utils/error.utils';
 import { createPaginatedResponse } from '../../utils/pagination.utils';
 import type { Pagination } from '../../validators/common.validators';
+import { readOffsetPage } from '../shared/pagination.reader';
 import { saavnClient } from './saavn.client';
 import {
     mapAlbumBase,
@@ -122,56 +123,43 @@ export async function getCharts({ limit, offset, page }: Pagination): Promise<Pa
 export async function getNewReleases({
     limit,
     offset,
-    page,
 }: Pagination & {
     language?: string;
 }): Promise<Paginated<Omit<Album, 'songs'>>> {
-    const res = await saavnClient.get<SaavnPaginatedDataResponse<SaavnAlbumResponse>>('/', {
-        params: {
-            p: page,
-            n: limit,
-            __call: SAAVN_ROUTES.BROWSE.ALBUMS,
-        },
-    });
-
-    const data = assertData(
-        res.data,
-        '[Saavn] New releases not found',
-        (d) => !Array.isArray(d.data) || d.data.length === 0
-    );
-    const items = data.data.map(mapAlbumBase);
-
-    return createPaginatedResponse({
-        items,
-        total: data.count ?? items.length,
-        offset,
-        limit,
-        hasNext: !data.last_page,
-    });
+    return getBrowsePage({ offset, limit }, SAAVN_ROUTES.BROWSE.ALBUMS, mapAlbumBase, '[Saavn] New releases not found');
 }
 
-export async function getFeaturedPlaylists({ limit, offset, page }: Pagination): Promise<Paginated<PlaylistBase>> {
-    const res = await saavnClient.get<SaavnPaginatedDataResponse<SaavnFeaturedPlaylistItem>>('/', {
-        params: {
-            p: page,
-            n: limit,
-            __call: SAAVN_ROUTES.BROWSE.FEATURED_PLAYLISTS,
-        },
-    });
-
-    const data = assertData(
-        res.data,
-        '[Saavn] Featured playlists not found',
-        (d) => !Array.isArray(d.data) || d.data.length === 0
+export async function getFeaturedPlaylists({ limit, offset }: Pagination): Promise<Paginated<PlaylistBase>> {
+    return getBrowsePage<SaavnFeaturedPlaylistItem, PlaylistBase>(
+        { offset, limit },
+        SAAVN_ROUTES.BROWSE.FEATURED_PLAYLISTS,
+        mapPlaylistBase,
+        '[Saavn] Featured playlists not found'
     );
-    const items = data.data.map(mapPlaylistBase);
+}
 
-    return createPaginatedResponse({
-        items,
-        total: data.count ?? items.length,
+function getBrowsePage<T, U>(
+    { offset, limit }: { offset: number; limit: number },
+    endpoint: string,
+    map: (record: T) => U,
+    message: string
+): Promise<Paginated<U>> {
+    return readOffsetPage({
         offset,
         limit,
-        hasNext: !data.last_page,
+        pageSize: limit,
+        fetchPage: async (pageIndex) => {
+            const res = await saavnClient.get<SaavnPaginatedDataResponse<T>>('/', {
+                params: { p: pageIndex + 1, n: limit, __call: endpoint },
+            });
+            const data = assertData(res.data, message, (d) => !Array.isArray(d.data));
+            if (offset === 0) assertData(data.data, message);
+            return {
+                items: data.data.map(map),
+                total: data.count,
+                hasNext: data.last_page === undefined ? undefined : !data.last_page,
+            };
+        },
     });
 }
 
@@ -337,27 +325,11 @@ export async function getTopSearches(): Promise<TopSearchItem[]> {
     return assertData(res.data, '[Saavn] Top searches not found').map(mapTopSearchItem);
 }
 
-export async function getTopShows({ limit, offset, page }: Pagination) {
-    const res = await saavnClient.get<{ data?: unknown[]; last_page?: boolean; trendingPodcasts?: unknown[] }>('/', {
-        params: {
-            p: page,
-            n: limit,
-            __call: SAAVN_ROUTES.BROWSE.TOP_SHOWS,
-        },
-    });
-
-    const data = assertData(
-        res.data,
-        '[Saavn] Top shows not found',
-        (d) => !Array.isArray(d.data) || d.data.length === 0
+export async function getTopShows({ limit, offset }: Pagination) {
+    return getBrowsePage(
+        { offset, limit },
+        SAAVN_ROUTES.BROWSE.TOP_SHOWS,
+        (show: unknown) => show,
+        '[Saavn] Top shows not found'
     );
-    const items = data.data!;
-
-    return createPaginatedResponse({
-        items,
-        total: items.length,
-        offset,
-        limit,
-        hasNext: !data.last_page,
-    });
 }
