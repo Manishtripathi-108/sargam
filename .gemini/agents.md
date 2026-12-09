@@ -5,6 +5,12 @@
 
 ---
 
+## Branch Scope
+
+Before editing, check the current Git branch and identify the feature it represents. Keep changes scoped to that feature. For example, on `lyrics`, limit edits to the implementation, tests, documentation, and configuration needed for lyrics. Changes to any other feature require an explicit user request.
+
+---
+
 ## Architecture - The Flow (never break this)
 
 ```
