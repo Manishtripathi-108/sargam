@@ -23,10 +23,7 @@ import type { LyricsQuery } from '../lyrics.types';
 
 const KPOE_SOURCE_ORDER = 'apple,lyricsplus,musixmatch,spotify,musixmatch-word';
 
-const client = createLyricsClient({
-    browserHeaders: false,
-    headers: { Accept: 'application/json' },
-});
+const client = createLyricsClient();
 
 /* -------------------------------- Helpers --------------------------------- */
 
@@ -180,7 +177,7 @@ export async function fetchFromKpoeMirrors(
         artist: query.artist,
         source: KPOE_SOURCE_ORDER,
     };
-    if (query.durationMs && query.durationMs > 0) params.duration = String(Math.round(query.durationMs / 1_000));
+    if (query.durationMs !== undefined) params.duration = String(Math.round(query.durationMs / 1_000));
     if (query.album) params.album = query.album;
 
     try {

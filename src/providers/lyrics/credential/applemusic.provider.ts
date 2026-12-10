@@ -2,23 +2,20 @@ import { env } from '../../../config/env';
 import type { LyricsSearchCandidate, NormalizedLyricsDocument } from '../../../types/core/lyrics.model';
 import type { AppleMusicLyricsResponse, AppleMusicSearchResponse, AppleMusicSong } from '../../../types/lyrics';
 import { buildSearchQueries, normalizeTtmlResponse, scoreTrackMatch } from '../../../utils/lyrics';
-import { createLyricsClient } from '../lyrics.http';
+import { createLyricsClient, firstPreferred, type LyricsAttempt } from '../lyrics.http';
 import type { LyricsProvider, LyricsQuery, LyricsSearchQuery } from '../lyrics.types';
 import APPLE_MUSIC_ROUTES from './applemusic.routes';
 
 /* ------------------------------- Constants -------------------------------- */
 
-const APPLE_WEB_UA =
-    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
 const DEFAULT_ANDROID_UA = 'Music/6.1 Android/16 model/RealmeGT2Pro build/1472 (dt:66)';
 const SCRIPT_TAG_REGEX = /src="(\/assets\/index[^"]+\.js)"|(\/assets\/index-[a-zA-Z0-9]+\.js)/;
 const JWT_REGEX = /(eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6IldlYlBsYXlLaWQifQ\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)/;
 const GENERIC_JWT_REGEX = /(eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)/;
 
-const client = createLyricsClient({
-    browserHeaders: false,
-    headers: { Accept: 'application/json, text/plain, */*' },
-});
+const webClient = createLyricsClient();
+// Android subscriber requests identify the native Music app, which does not send browser client hints.
+const androidClient = createLyricsClient({ browserHeaders: false });
 
 /* -------------------------------- Helpers --------------------------------- */
 
@@ -30,8 +27,7 @@ async function resolveWebDevToken(signal?: AbortSignal): Promise<string | null> 
     if (env.APPLE_MUSIC_DEV_TOKEN) return env.APPLE_MUSIC_DEV_TOKEN;
 
     try {
-        const homeRes = await client.get<string>(APPLE_MUSIC_ROUTES.WEB_HOME, {
-            headers: { 'User-Agent': APPLE_WEB_UA },
+        const homeRes = await webClient.get<string>(APPLE_MUSIC_ROUTES.WEB_HOME, {
             responseType: 'text',
             signal,
         });
@@ -39,8 +35,7 @@ async function resolveWebDevToken(signal?: AbortSignal): Promise<string | null> 
         const scriptPath = match?.[1] ?? match?.[2];
         if (!scriptPath) return null;
 
-        const jsRes = await client.get<string>(`https://music.apple.com${scriptPath}`, {
-            headers: { 'User-Agent': APPLE_WEB_UA },
+        const jsRes = await webClient.get<string>(`https://music.apple.com${scriptPath}`, {
             responseType: 'text',
             signal,
         });
@@ -53,13 +48,20 @@ async function resolveWebDevToken(signal?: AbortSignal): Promise<string | null> 
     }
 }
 
-async function buildAuthHeaders(signal?: AbortSignal): Promise<Record<string, string> | null> {
+interface AppleSession {
+    client: typeof webClient;
+    headers: Record<string, string>;
+}
+
+async function getAppleSession(signal?: AbortSignal): Promise<AppleSession | null> {
     if (env.APPLE_MUSIC_ANDROID_AUTH_TOKEN) {
         return {
-            Authorization: `Bearer ${env.APPLE_MUSIC_ANDROID_AUTH_TOKEN}`,
-            'User-Agent': DEFAULT_ANDROID_UA,
-            Accept: 'application/json',
-            ...(env.APPLE_MUSIC_ANDROID_DSID ? { 'x-dsid': env.APPLE_MUSIC_ANDROID_DSID } : {}),
+            client: androidClient,
+            headers: {
+                Authorization: `Bearer ${env.APPLE_MUSIC_ANDROID_AUTH_TOKEN}`,
+                'User-Agent': DEFAULT_ANDROID_UA,
+                ...(env.APPLE_MUSIC_ANDROID_DSID ? { 'x-dsid': env.APPLE_MUSIC_ANDROID_DSID } : {}),
+            },
         };
     }
 
@@ -69,13 +71,14 @@ async function buildAuthHeaders(signal?: AbortSignal): Promise<Record<string, st
     if (!devToken) return null;
 
     return {
-        Authorization: `Bearer ${devToken}`,
-        'music-user-token': env.APPLE_MUSIC_AUTH_TOKEN,
-        'media-user-token': env.APPLE_MUSIC_AUTH_TOKEN,
-        'User-Agent': APPLE_WEB_UA,
-        Accept: 'application/json',
-        Origin: 'https://music.apple.com',
-        Referer: 'https://music.apple.com/',
+        client: webClient,
+        headers: {
+            Authorization: `Bearer ${devToken}`,
+            'music-user-token': env.APPLE_MUSIC_AUTH_TOKEN,
+            'media-user-token': env.APPLE_MUSIC_AUTH_TOKEN,
+            Origin: 'https://music.apple.com',
+            Referer: 'https://music.apple.com/',
+        },
     };
 }
 
@@ -114,7 +117,7 @@ function pickBestAppleSong(songs: AppleMusicSong[], query: LyricsQuery): AppleMu
 async function fetchAppleTTML(
     songId: string,
     storefront: string,
-    headers: Record<string, string>,
+    { client, headers }: AppleSession,
     signal?: AbortSignal
 ): Promise<string | null> {
     const paths = [
@@ -125,27 +128,19 @@ async function fetchAppleTTML(
         APPLE_MUSIC_ROUTES.LYRICS.replace('{storefront}', storefront).replace('{id}', encodeURIComponent(songId)),
     ];
 
-    for (const path of paths) {
-        if (signal?.aborted) return null;
-        try {
+    return firstPreferred(
+        paths.map((path) => async (requestSignal: AbortSignal) => {
             const res = await client.get<AppleMusicLyricsResponse>(`${APPLE_MUSIC_ROUTES.BASE}${path}`, {
-                params: {
-                    'l[lyrics]': 'en-US',
-                    extend: 'ttmlLocalizations',
-                    'l[script]': 'en-Latn',
-                },
+                params: { 'l[lyrics]': 'en-US', extend: 'ttmlLocalizations', 'l[script]': 'en-Latn' },
                 headers,
-                signal,
+                signal: requestSignal,
             });
             const attrs = res.data?.data?.[0]?.attributes;
             const ttml = attrs?.ttml || attrs?.ttmlLocalizations;
-            if (ttml && ttml.includes('<tt')) return ttml;
-        } catch {
-            // Try plain `/lyrics` endpoint when `/syllable-lyrics` returns 404.
-        }
-    }
-
-    return null;
+            return ttml?.includes('<tt') ? ttml : null;
+        }),
+        signal
+    );
 }
 
 /* -------------------------------- Provider -------------------------------- */
@@ -163,49 +158,39 @@ export const appleMusicProvider: LyricsProvider = {
     isConfigured: () => Boolean(env.APPLE_MUSIC_AUTH_TOKEN || env.APPLE_MUSIC_ANDROID_AUTH_TOKEN),
 
     async getLyrics(query: LyricsQuery, signal?: AbortSignal): Promise<NormalizedLyricsDocument | null> {
-        const headers = await buildAuthHeaders(signal);
-        if (!headers || signal?.aborted) return null;
+        const session = await getAppleSession(signal);
+        if (!session || signal?.aborted) return null;
 
+        const { client, headers } = session;
         const storefront = getStorefront();
-        let matched: AppleMusicSong | null = null;
-
+        const catalog = APPLE_MUSIC_ROUTES.BASE;
+        const attempts: LyricsAttempt<AppleMusicSong>[] = [];
         if (query.isrc) {
-            try {
-                const isrcRes = await client.get<AppleMusicSearchResponse>(
-                    `${APPLE_MUSIC_ROUTES.BASE}${APPLE_MUSIC_ROUTES.CATALOG_SONGS.replace('{storefront}', storefront)}`,
-                    { params: { 'filter[isrc]': query.isrc }, headers, signal }
-                );
-                const list = isrcRes.data?.data ?? [];
-                if (list.length > 0) matched = pickBestAppleSong(list, query);
-            } catch {
-                // Fall back to metadata catalog search.
-            }
+            attempts.push(async (requestSignal) => {
+                const path = APPLE_MUSIC_ROUTES.CATALOG_SONGS.replace('{storefront}', storefront);
+                const res = await client.get<AppleMusicSearchResponse>(catalog + path, {
+                    params: { 'filter[isrc]': query.isrc },
+                    headers,
+                    signal: requestSignal,
+                });
+                return pickBestAppleSong(res.data?.data ?? [], query);
+            });
         }
-
-        if (!matched && !signal?.aborted) {
-            const searchUrl = `${APPLE_MUSIC_ROUTES.BASE}${APPLE_MUSIC_ROUTES.CATALOG_SEARCH.replace('{storefront}', storefront)}`;
-            for (const term of buildSearchQueries(query.title, query.artist, query.album).slice(0, 2)) {
-                if (signal?.aborted) break;
-                try {
-                    const res = await client.get<AppleMusicSearchResponse>(searchUrl, {
-                        params: { types: 'songs', limit: 25, term },
-                        headers,
-                        signal,
-                    });
-                    const songs = res.data?.results?.songs?.data ?? [];
-                    if (songs.length > 0) {
-                        matched = pickBestAppleSong(songs, query);
-                        if (matched) break;
-                    }
-                } catch {
-                    // Try next search query.
-                }
-            }
+        const path = APPLE_MUSIC_ROUTES.CATALOG_SEARCH.replace('{storefront}', storefront);
+        for (const term of buildSearchQueries(query.title, query.artist, query.album).slice(0, 2)) {
+            attempts.push(async (requestSignal) => {
+                const res = await client.get<AppleMusicSearchResponse>(catalog + path, {
+                    params: { types: 'songs', limit: 25, term },
+                    headers,
+                    signal: requestSignal,
+                });
+                return pickBestAppleSong(res.data?.results?.songs?.data ?? [], query);
+            });
         }
-
+        const matched = await firstPreferred(attempts, signal);
         if (!matched || signal?.aborted) return null;
 
-        const ttml = await fetchAppleTTML(matched.id, storefront, headers, signal);
+        const ttml = await fetchAppleTTML(matched.id, storefront, session, signal);
         if (!ttml) return null;
 
         const attrs = matched.attributes;
@@ -232,9 +217,10 @@ export const appleMusicProvider: LyricsProvider = {
     },
 
     async search(query: LyricsSearchQuery, signal?: AbortSignal): Promise<LyricsSearchCandidate[]> {
-        const headers = await buildAuthHeaders(signal);
-        if (!headers || signal?.aborted) return [];
+        const session = await getAppleSession(signal);
+        if (!session || signal?.aborted) return [];
 
+        const { client, headers } = session;
         const storefront = getStorefront();
         const searchUrl = `${APPLE_MUSIC_ROUTES.BASE}${APPLE_MUSIC_ROUTES.CATALOG_SEARCH.replace('{storefront}', storefront)}`;
         const term = query.artist ? `${query.q} ${query.artist}` : query.q;

@@ -26,7 +26,7 @@ http:
           value: '201570'
           type: query
           disabled: true
-          description: Optional track duration in milliseconds
+          description: Optional track duration from 1 to 86400000 ms, rounded to the nearest millisecond
 settings:
     encodeUrl: true
     timeout: 0

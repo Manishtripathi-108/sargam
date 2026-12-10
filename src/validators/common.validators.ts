@@ -302,12 +302,11 @@ export const songRelatedQuery = createPaginatedQuery({
 
 /* --------------------------------- Lyrics --------------------------------- */
 
-const optionalPositiveNumber = (max: number) =>
-    z.preprocess((value) => {
-        if (value === undefined || value === null) return undefined;
-        if (typeof value === 'string' && value.trim() === '') return undefined;
-        return preprocessNumber(value);
-    }, z.number().positive('Must be greater than 0').max(max).optional());
+/** Optional track length, rounded once to whole milliseconds for all lyrics providers. */
+const lyricsDurationMs = z.preprocess((value) => {
+    if (value == null || (typeof value === 'string' && !value.trim())) return undefined;
+    return preprocessNumber(value);
+}, z.number().min(1).max(86_400_000).transform(Math.round).optional());
 
 /** Supported external lyrics provider identifiers. */
 export const lyricsProviderEnum = z.enum([
@@ -336,7 +335,7 @@ export const lyricsQuery = z.object({
     title: nonEmptyString('Title must not be empty'),
     artist: nonEmptyString('Artist must not be empty'),
     album: nonEmptyString('Album name must not be empty').optional(),
-    duration: optionalPositiveNumber(86_400_000),
+    duration: lyricsDurationMs,
     isrc: nonEmptyString('ISRC must not be empty')
         .transform((val) => val.toUpperCase())
         .optional(),
@@ -352,7 +351,7 @@ export const lyricsSearchQuery = z.object({
     q: nonEmptyString('Search query must not be empty'),
     artist: nonEmptyString('Artist must not be empty').optional(),
     album: nonEmptyString('Album name must not be empty').optional(),
-    duration: optionalPositiveNumber(86_400_000),
+    duration: lyricsDurationMs,
 });
 
 /* ------------------------------ Type Exports ------------------------------ */

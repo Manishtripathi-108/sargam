@@ -23,20 +23,14 @@ import {
     splitBackgroundVocals,
     type TimedSyllablePiece,
 } from '../../../utils/lyrics';
-import { createLyricsClient } from '../lyrics.http';
+import { createLyricsClient, firstPreferred } from '../lyrics.http';
 import type { LyricsProvider, LyricsQuery, LyricsSearchQuery } from '../lyrics.types';
 import SPOTIFY_ROUTES from './spotify.routes';
 import crypto from 'node:crypto';
 
 /* ------------------------------- Constants -------------------------------- */
 
-const SPOTIFY_WEB_UA =
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36';
-
-const client = createLyricsClient({
-    browserHeaders: false,
-    headers: { Accept: 'application/json', 'User-Agent': SPOTIFY_WEB_UA },
-});
+const client = createLyricsClient();
 
 /* -------------------------------- Helpers --------------------------------- */
 
@@ -70,7 +64,11 @@ async function resolveTotpParams(signal?: AbortSignal): Promise<Record<string, s
     if (!env.SPOTIFY_SECRETS_URL) return null;
 
     try {
-        const secretsRes = await client.get<Record<string, number[]>>(env.SPOTIFY_SECRETS_URL, { signal });
+        // The clock and versioned inputs are independent reads. Local time is the fallback when the clock is unavailable.
+        const [secretsRes, time] = await Promise.all([
+            client.get<Record<string, number[]>>(env.SPOTIFY_SECRETS_URL, { signal }),
+            client.get<SpotifyServerTimeResponse>(SPOTIFY_ROUTES.SERVER_TIME, { signal }).catch(() => null),
+        ]);
         const dict = secretsRes.data;
         if (!dict || typeof dict !== 'object') return null;
 
@@ -80,15 +78,10 @@ async function resolveTotpParams(signal?: AbortSignal): Promise<Record<string, s
             .sort((a, b) => b - a)[0];
         if (!maxVer || !Array.isArray(dict[String(maxVer)])) return null;
 
-        let serverSec = Math.floor(Date.now() / 1_000);
-        try {
-            const stRes = await client.get<SpotifyServerTimeResponse>(SPOTIFY_ROUTES.SERVER_TIME, { signal });
-            if (typeof stRes.data?.serverTime === 'number' && stRes.data.serverTime > 0) {
-                serverSec = Math.floor(stRes.data.serverTime);
-            }
-        } catch {
-            // Fall back to system clock when server-time fails.
-        }
+        const serverTime = time?.data?.serverTime;
+        const serverSec = Math.floor(
+            typeof serverTime === 'number' && serverTime > 0 ? serverTime : Date.now() / 1_000
+        );
 
         const totp = generateTotp(dict[String(maxVer)], serverSec);
         return { totp, totpServer: totp, totpVer: String(maxVer) };
@@ -100,6 +93,7 @@ async function resolveTotpParams(signal?: AbortSignal): Promise<Record<string, s
 async function fetchWebAccessToken(cookieHeader: string, signal?: AbortSignal): Promise<string | null> {
     const totpParams = await resolveTotpParams(signal);
 
+    // The second reason retries issuance for the same session only when the first returns no token.
     for (const reason of ['transport', 'init'] as const) {
         if (signal?.aborted) return null;
         try {
@@ -111,7 +105,6 @@ async function fetchWebAccessToken(cookieHeader: string, signal?: AbortSignal): 
                 },
                 headers: {
                     Cookie: cookieHeader,
-                    'User-Agent': SPOTIFY_WEB_UA,
                     'app-platform': 'WebPlayer',
                     Referer: SPOTIFY_ROUTES.OPEN_HOME,
                 },
@@ -126,26 +119,34 @@ async function fetchWebAccessToken(cookieHeader: string, signal?: AbortSignal): 
     return null;
 }
 
-async function fetchCatalogToken(webToken: string, signal?: AbortSignal): Promise<string> {
-    if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_CLIENT_SECRET) return webToken;
+async function fetchCatalogToken(signal?: AbortSignal): Promise<string | null> {
+    if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_CLIENT_SECRET) return null;
 
     try {
         const basic = Buffer.from(`${env.SPOTIFY_CLIENT_ID}:${env.SPOTIFY_CLIENT_SECRET}`).toString('base64');
         const res = await client.post<SpotifyApiTokenResponse>(
             SPOTIFY_ROUTES.AUTH_TOKEN,
-            'grant_type=client_credentials',
+            new URLSearchParams({ grant_type: 'client_credentials' }),
             {
                 headers: {
                     Authorization: `Basic ${basic}`,
-                    'Content-Type': 'application/x-www-form-urlencoded',
                 },
                 signal,
             }
         );
-        return res.data?.access_token || webToken;
+        return res.data?.access_token || null;
     } catch {
-        return webToken;
+        return null;
     }
+}
+
+/** Catalog OAuth and web-player authentication are independent. A web token can also serve catalog reads. */
+async function fetchTokens(cookie: string, signal?: AbortSignal) {
+    const [webToken, catalogToken] = await Promise.all([
+        fetchWebAccessToken(cookie, signal),
+        fetchCatalogToken(signal),
+    ]);
+    return webToken ? { webToken, apiToken: catalogToken ?? webToken } : null;
 }
 
 async function searchSpotifyTracks(
@@ -158,7 +159,6 @@ async function searchSpotifyTracks(
             params: { q: term, type: 'track', limit: 10 },
             headers: {
                 Authorization: `Bearer ${bearerToken}`,
-                'User-Agent': SPOTIFY_WEB_UA,
             },
             signal,
         });
@@ -254,24 +254,20 @@ export const spotifyProvider: LyricsProvider = {
         if (!env.SPOTIFY_COOKIE) return null;
 
         const cookieHeader = normalizeCookie(env.SPOTIFY_COOKIE);
-        const webToken = await fetchWebAccessToken(cookieHeader, signal);
-        if (!webToken || signal?.aborted) return null;
-
-        const apiToken = await fetchCatalogToken(webToken, signal);
-        let matched: SpotifyTrackItem | null = null;
-
+        const tokens = await fetchTokens(cookieHeader, signal);
+        if (!tokens || signal?.aborted) return null;
+        const { webToken, apiToken } = tokens;
         const queries = query.isrc
             ? [`isrc:${query.isrc}`, ...buildSearchQueries(query.title, query.artist, query.album).slice(0, 2)]
             : buildSearchQueries(query.title, query.artist, query.album).slice(0, 2);
 
-        for (const term of queries) {
-            if (signal?.aborted) break;
-            const tracks = await searchSpotifyTracks(term, apiToken, signal);
-            if (tracks.length > 0) {
-                matched = pickBestSpotifyTrack(tracks, query);
-                if (matched) break;
-            }
-        }
+        const matched = await firstPreferred(
+            queries.map(
+                (term) => async (requestSignal: AbortSignal) =>
+                    pickBestSpotifyTrack(await searchSpotifyTracks(term, apiToken, requestSignal), query)
+            ),
+            signal
+        );
 
         if (!matched || signal?.aborted) return null;
 
@@ -283,7 +279,6 @@ export const spotifyProvider: LyricsProvider = {
                     headers: {
                         Authorization: `Bearer ${webToken}`,
                         Cookie: cookieHeader,
-                        'User-Agent': SPOTIFY_WEB_UA,
                         'app-platform': 'WebPlayer',
                     },
                     signal,
@@ -349,10 +344,9 @@ export const spotifyProvider: LyricsProvider = {
     async search(query: LyricsSearchQuery, signal?: AbortSignal): Promise<LyricsSearchCandidate[]> {
         if (!env.SPOTIFY_COOKIE) return [];
 
-        const webToken = await fetchWebAccessToken(normalizeCookie(env.SPOTIFY_COOKIE), signal);
-        if (!webToken || signal?.aborted) return [];
-
-        const apiToken = await fetchCatalogToken(webToken, signal);
+        const tokens = await fetchTokens(normalizeCookie(env.SPOTIFY_COOKIE), signal);
+        if (!tokens || signal?.aborted) return [];
+        const { apiToken } = tokens;
         const tracks = await searchSpotifyTracks(
             query.artist ? `${query.q} ${query.artist}` : query.q,
             apiToken,

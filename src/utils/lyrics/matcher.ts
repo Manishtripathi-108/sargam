@@ -26,13 +26,13 @@ export function simplifyTrackName(name: string): string {
  * buildSearchQueries('Blinding Lights', 'The Weeknd'); // ['Blinding Lights The Weeknd', 'Blinding Lights']
  */
 export function buildSearchQueries(title: string, artist?: string, album?: string): string[] {
-    const queries: string[] = [];
-    const seen = new Set<string>();
+    const queries = new Set<string>();
+
     const add = (value: string) => {
         const trimmed = value.trim();
-        if (trimmed && !seen.has(trimmed)) {
-            seen.add(trimmed);
-            queries.push(trimmed);
+
+        if (trimmed) {
+            queries.add(trimmed);
         }
     };
 
@@ -44,11 +44,13 @@ export function buildSearchQueries(title: string, artist?: string, album?: strin
     if (cleanTitle && cleanArtist) {
         add(`${cleanTitle} ${cleanArtist}`);
     }
+
     if (simplified !== cleanTitle && cleanArtist) {
         add(`${simplified} ${cleanArtist}`);
     }
 
     const artistParts = cleanArtist.split(MULTI_ARTIST_SPLIT_REGEX).filter(Boolean);
+
     if (artistParts.length > 1 && cleanTitle) {
         add(`${simplified} ${artistParts[0]}`);
     }
@@ -56,22 +58,29 @@ export function buildSearchQueries(title: string, artist?: string, album?: strin
     if (cleanTitle && cleanArtist && cleanAlbum) {
         add(`${cleanTitle} ${cleanArtist} ${cleanAlbum}`);
     }
-    if (cleanTitle) add(cleanTitle);
 
-    return queries;
+    if (cleanTitle) {
+        add(cleanTitle);
+    }
+
+    return [...queries];
 }
 
 /* ------------------------------- Scoring ---------------------------------- */
 
 /**
- * Ranks candidate tracks using title, artist, album, duration, and ISRC agreement.
- * @param params - Candidate and query metadata. Both duration fields are in milliseconds.
- * @returns A relative ranking score. Higher values indicate stronger agreement, and large duration differences can subtract points.
- *
+ * Converts a provider's track length in seconds to whole milliseconds.
+ * Upstreams can use zero for an unknown length, which should contribute no duration score.
  * @example
- * scoreTrackMatch({ candidateTitle: 'Hello', queryTitle: 'Hello' }); // 80
+ * durationFromSeconds(201.57); // 201570
  */
-export function scoreTrackMatch(params: {
+export function durationFromSeconds(seconds?: number | null): number | undefined {
+    return typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0
+        ? Math.round(seconds * 1_000)
+        : undefined;
+}
+
+interface TrackMatchParams {
     candidateTitle: string;
     candidateArtist?: string | null;
     candidateAlbum?: string | null;
@@ -82,57 +91,53 @@ export function scoreTrackMatch(params: {
     queryAlbum?: string | null;
     queryDurationMs?: number | null;
     queryIsrc?: string | null;
-}): number {
-    let score = 0;
+}
 
-    if (
-        params.queryIsrc &&
-        params.candidateIsrc &&
-        params.queryIsrc.trim().toUpperCase() === params.candidateIsrc.trim().toUpperCase()
-    ) {
-        score += 120;
+const TITLE_POINTS = { exact: 80, simplified: 65, partial: 40 };
+const ARTIST_POINTS = { exact: 50, partial: 40 };
+const ALBUM_POINTS = { exact: 15, partial: 8 };
+
+function scoreText(
+    candidate: string | null | undefined,
+    query: string | null | undefined,
+    points: { exact: number; partial: number; simplified?: number }
+): number {
+    const actual = candidate?.trim().toLowerCase();
+    const expected = query?.trim().toLowerCase();
+    if (!actual || !expected) return 0;
+    if (actual === expected) return points.exact;
+    if (points.simplified !== undefined && simplifyTrackName(actual) === simplifyTrackName(expected)) {
+        return points.simplified;
     }
+    return actual.includes(expected) || expected.includes(actual) ? points.partial : 0;
+}
 
-    const candTitle = params.candidateTitle.trim().toLowerCase();
-    const wantTitle = params.queryTitle.trim().toLowerCase();
+function scoreDuration(candidateMs?: number | null, queryMs?: number | null): number {
+    if (queryMs == null || !candidateMs || candidateMs < 0) return 0;
+    const deltaSeconds = Math.abs(candidateMs - queryMs) / 1_000;
+    if (deltaSeconds <= 2) return 30;
+    if (deltaSeconds <= 5) return 15;
+    if (deltaSeconds <= 10) return 5;
+    return -Math.min(40, deltaSeconds);
+}
 
-    if (candTitle === wantTitle) {
-        score += 80;
-    } else if (simplifyTrackName(candTitle) === simplifyTrackName(wantTitle)) {
-        score += 65;
-    } else if (candTitle && wantTitle && (candTitle.includes(wantTitle) || wantTitle.includes(candTitle))) {
-        score += 40;
-    }
-
-    const candArtist = (params.candidateArtist ?? '').trim().toLowerCase();
-    const wantArtist = (params.queryArtist ?? '').trim().toLowerCase();
-    if (wantArtist && candArtist) {
-        if (candArtist === wantArtist) {
-            score += 50;
-        } else if (candArtist.includes(wantArtist) || wantArtist.includes(candArtist)) {
-            score += 40;
-        }
-    }
-
-    const candAlbum = (params.candidateAlbum ?? '').trim().toLowerCase();
-    const wantAlbum = (params.queryAlbum ?? '').trim().toLowerCase();
-    if (wantAlbum && candAlbum) {
-        if (candAlbum === wantAlbum) score += 15;
-        else if (candAlbum.includes(wantAlbum) || wantAlbum.includes(candAlbum)) score += 8;
-    }
-
-    if (
-        params.queryDurationMs &&
-        params.queryDurationMs > 0 &&
-        params.candidateDurationMs &&
-        params.candidateDurationMs > 0
-    ) {
-        const deltaSec = Math.abs(params.candidateDurationMs - params.queryDurationMs) / 1_000;
-        if (deltaSec <= 2) score += 30;
-        else if (deltaSec <= 5) score += 15;
-        else if (deltaSec <= 10) score += 5;
-        else score -= Math.min(40, deltaSec);
-    }
-
-    return score;
+/**
+ * Ranks a lyrics candidate by recording identifier, title, artist, album, and duration.
+ * Missing metadata contributes zero. A duration mismatch beyond ten seconds reduces the score.
+ * @param params - Track metadata and the validated lookup query, with durations in milliseconds.
+ * @returns A relative score for ranking candidates against the same query.
+ *
+ * @example
+ * scoreTrackMatch({ candidateTitle: 'Hello', queryTitle: 'Hello' }); // 80
+ */
+export function scoreTrackMatch(params: TrackMatchParams): number {
+    const isrc = params.queryIsrc?.trim().toUpperCase();
+    const isrcPoints = isrc && isrc === params.candidateIsrc?.trim().toUpperCase() ? 120 : 0;
+    return (
+        isrcPoints +
+        scoreText(params.candidateTitle, params.queryTitle, TITLE_POINTS) +
+        scoreText(params.candidateArtist, params.queryArtist, ARTIST_POINTS) +
+        scoreText(params.candidateAlbum, params.queryAlbum, ALBUM_POINTS) +
+        scoreDuration(params.candidateDurationMs, params.queryDurationMs)
+    );
 }

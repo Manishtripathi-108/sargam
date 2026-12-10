@@ -7,8 +7,8 @@ import type {
     QQMusicSmartboxResponse,
     QQMusicSongItem,
 } from '../../../types/lyrics';
-import { buildSearchQueries, scoreTrackMatch } from '../../../utils/lyrics';
-import { createLyricsClient } from '../lyrics.http';
+import { buildSearchQueries, durationFromSeconds, scoreTrackMatch } from '../../../utils/lyrics';
+import { createLyricsClient, firstPreferred } from '../lyrics.http';
 import type { LyricsProvider, LyricsQuery, LyricsSearchQuery } from '../lyrics.types';
 import { processQQMusicLyricPayload, signQQPayload } from './qqmusic.crypto';
 import { parseQQMusicLyrics } from './qqmusic.parser';
@@ -17,9 +17,11 @@ import crypto from 'node:crypto';
 
 /* ------------------------------- Constants -------------------------------- */
 
-const client = createLyricsClient({
+const webClient = createLyricsClient();
+// The signed RPC body names the Android client. Its headers must describe the same client.
+const rpcClient = createLyricsClient({
     browserHeaders: false,
-    headers: { Accept: 'application/json' },
+    headers: { 'User-Agent': 'QQMusic 20090008(android 15)', 'Content-Type': 'application/json' },
 });
 
 /* ------------------------------- Helpers ---------------------------------- */
@@ -35,12 +37,10 @@ function createGuid(): string {
     return crypto.randomBytes(16).toString('hex');
 }
 
-function getRequestHeaders(contentType?: string): Record<string, string> {
+function getRequestHeaders(): Record<string, string> {
     return {
         Referer: QQMUSIC_ROUTES.REFERER,
         Origin: QQMUSIC_ROUTES.ORIGIN,
-        'User-Agent': 'QQMusic 20090008(android 15)',
-        ...(contentType ? { 'Content-Type': contentType } : {}),
         ...(env.QQ_COOKIE ? { Cookie: env.QQ_COOKIE } : {}),
     };
 }
@@ -67,58 +67,59 @@ async function callMusicu<T>(moduleName: string, method: string, param: Record<s
         req_0: { module: moduleName, method, param },
     });
 
-    const res = await client.post<QQMusicRpcEnvelope<T>>(QQMUSIC_ROUTES.MUSICU, body, {
+    // Sign and transmit the same serialized bytes. Axios receives a string, so the RPC client supplies its JSON media type.
+    const res = await rpcClient.post<QQMusicRpcEnvelope<T>>(QQMUSIC_ROUTES.MUSICU, body, {
         params: { sign: signQQPayload(body) },
-        headers: getRequestHeaders('application/json'),
+        headers: getRequestHeaders(),
         signal,
     });
 
     return res.data?.req_0?.data ?? null;
 }
 
-async function searchQQSongs(query: string, signal?: AbortSignal): Promise<QQMusicSongItem[]> {
-    try {
-        const mobileData = await callMusicu<QQMusicMobileSearchData>(
-            'music.search.SearchCgiService',
-            'DoSearchForQQMusicMobile',
-            {
-                searchid: createSearchId(),
-                query,
-                search_type: 0,
-                num_per_page: 10,
-                page_num: 1,
-                highlight: 1,
-                grp: 1,
-            },
-            signal
-        );
-        const songs = mobileData?.body?.item_song;
-        if (Array.isArray(songs) && songs.length > 0) return songs;
-    } catch {
-        // Fall through to Smartbox endpoint on mobile RPC failure.
-    }
+async function searchMobile(query: string, signal: AbortSignal): Promise<QQMusicSongItem[]> {
+    const mobileData = await callMusicu<QQMusicMobileSearchData>(
+        'music.search.SearchCgiService',
+        'DoSearchForQQMusicMobile',
+        {
+            searchid: createSearchId(),
+            query,
+            search_type: 0,
+            num_per_page: 10,
+            page_num: 1,
+            highlight: 1,
+            grp: 1,
+        },
+        signal
+    );
+    const songs = mobileData?.body?.item_song;
+    return Array.isArray(songs) ? songs : [];
+}
 
-    if (signal?.aborted) return [];
+async function searchSmartbox(query: string, signal: AbortSignal): Promise<QQMusicSongItem[]> {
+    const res = await webClient.get<QQMusicSmartboxResponse>(QQMUSIC_ROUTES.SMARTBOX, {
+        params: { key: query, format: 'json' },
+        headers: getRequestHeaders(),
+        signal,
+    });
+    const items = res.data?.data?.song?.itemlist ?? [];
+    return items
+        .filter((item): item is { mid: string; name?: string; singer?: string } => Boolean(item.mid))
+        .map((item) => ({
+            id: 0,
+            mid: item.mid,
+            title: item.name ?? '',
+            interval: 0,
+            singer: item.singer ? [{ name: item.singer }] : [],
+        }));
+}
 
-    try {
-        const res = await client.get<QQMusicSmartboxResponse>(QQMUSIC_ROUTES.SMARTBOX, {
-            params: { key: query, format: 'json' },
-            headers: getRequestHeaders(),
-            signal,
-        });
-        const items = res.data?.data?.song?.itemlist ?? [];
-        return items
-            .filter((item): item is { mid: string; name?: string; singer?: string } => Boolean(item.mid))
-            .map((item) => ({
-                id: 0,
-                mid: item.mid,
-                title: item.name ?? '',
-                interval: 0,
-                singer: item.singer ? [{ name: item.singer }] : [],
-            }));
-    } catch {
-        return [];
-    }
+/** Mobile results include album and duration. Smartbox suggestions supply track IDs when the catalog misses. */
+function searchQQSongs<T>(terms: string[], select: (songs: QQMusicSongItem[]) => T | null, signal?: AbortSignal) {
+    const attempts = [searchMobile, searchSmartbox].flatMap((search) =>
+        terms.map((term) => async (requestSignal: AbortSignal) => select(await search(term, requestSignal)))
+    );
+    return firstPreferred(attempts, signal);
 }
 
 function normalizeSongTitle(song: QQMusicSongItem): string {
@@ -145,7 +146,7 @@ function pickBestQQSong(songs: QQMusicSongItem[], query: LyricsQuery): QQMusicSo
         const title = normalizeSongTitle(song);
         if (!title || (!song.mid && song.id <= 0)) continue;
 
-        const durationMs = song.interval > 0 ? song.interval * 1_000 : undefined;
+        const durationMs = durationFromSeconds(song.interval);
         const score = scoreTrackMatch({
             candidateTitle: title,
             candidateArtist: normalizeSongArtists(song),
@@ -185,28 +186,21 @@ async function fetchQrcContent(song: QQMusicSongItem, signal?: AbortSignal): Pro
     if (song.mid) attempts.push({ ...baseParam, songMid: song.mid });
     if (song.id > 0) attempts.push({ ...baseParam, songId: song.id });
 
-    for (const param of attempts) {
-        if (signal?.aborted) return null;
-        try {
+    return firstPreferred(
+        attempts.map((param) => async (requestSignal: AbortSignal) => {
             const data = await callMusicu<QQMusicPlayLyricInfoData>(
                 'music.musichallSong.PlayLyricInfo',
                 'GetPlayLyricInfo',
                 param,
-                signal
+                requestSignal
             );
             const rawQrc = typeof data?.qrc === 'string' && data.qrc ? data.qrc : undefined;
             const rawLrc = typeof data?.lyric === 'string' && data.lyric ? data.lyric : undefined;
             const candidate = rawQrc ?? rawLrc;
-            if (!candidate) continue;
-
-            const processed = processQQMusicLyricPayload(candidate);
-            if (processed) return processed;
-        } catch {
-            // Try next identifier (`songId` fallback when `songMid` fails).
-        }
-    }
-
-    return null;
+            return candidate ? processQQMusicLyricPayload(candidate) : null;
+        }),
+        signal
+    );
 }
 
 /* -------------------------------- Provider -------------------------------- */
@@ -224,17 +218,8 @@ export const qqmusicProvider: LyricsProvider = {
     isConfigured: () => true,
 
     async getLyrics(query: LyricsQuery, signal?: AbortSignal): Promise<NormalizedLyricsDocument | null> {
-        const queries = buildSearchQueries(query.title, query.artist, query.album);
-        let matched: QQMusicSongItem | null = null;
-
-        for (const q of queries.slice(0, 2)) {
-            if (signal?.aborted) break;
-            const songs = await searchQQSongs(q, signal);
-            if (songs.length > 0) {
-                matched = pickBestQQSong(songs, query);
-                if (matched) break;
-            }
-        }
+        const terms = buildSearchQueries(query.title, query.artist, query.album).slice(0, 2);
+        const matched = await searchQQSongs(terms, (rows) => pickBestQQSong(rows, query), signal);
 
         if (!matched || signal?.aborted) return null;
 
@@ -247,19 +232,19 @@ export const qqmusicProvider: LyricsProvider = {
             title: normalizeSongTitle(matched) || query.title,
             artist: normalizeSongArtists(matched) || query.artist,
             album: normalizeSongAlbum(matched) ?? query.album,
-            durationMs: matched.interval > 0 ? matched.interval * 1_000 : query.durationMs,
+            durationMs: durationFromSeconds(matched.interval) ?? query.durationMs,
         });
     },
 
     async search(query: LyricsSearchQuery, signal?: AbortSignal): Promise<LyricsSearchCandidate[]> {
         const term = query.artist ? `${query.q} ${query.artist}` : query.q;
-        const songs = await searchQQSongs(term, signal);
+        const songs = (await searchQQSongs([term], (rows) => (rows.length ? rows : null), signal)) ?? [];
 
         return songs
             .filter((song) => Boolean((song.mid || song.id > 0) && normalizeSongTitle(song)))
             .map((song) => {
                 const album = normalizeSongAlbum(song);
-                const durationMs = song.interval > 0 ? song.interval * 1_000 : undefined;
+                const durationMs = durationFromSeconds(song.interval);
                 return {
                     id: song.mid || String(song.id),
                     provider: 'qqmusic',

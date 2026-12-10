@@ -174,6 +174,7 @@ export function parseQQMusicLyrics(
                 continue;
             }
             if (label.length <= 15 && !isMetadataPrefix(label)) {
+                // A singer label may span timed pieces. Trim its characters while keeping the timing of the first sung word.
                 const stripLen = lineText.indexOf(prefixMatch[2]);
                 let consumed = 0;
                 const remaining: TimedSyllablePiece[] = [];

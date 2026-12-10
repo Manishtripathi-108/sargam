@@ -12,6 +12,7 @@ export interface KugouSearchCandidate {
     duration?: number;
     score?: number;
     language?: string;
+    /** KuGou's KRC variant code. Lookup prefers type 2. The downloaded timing tags determine the actual sync level. */
     krctype?: number;
 }
 

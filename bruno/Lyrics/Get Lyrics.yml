@@ -24,7 +24,7 @@ http:
         - name: duration
           value: '201570'
           type: query
-          description: Optional track duration in milliseconds
+          description: Optional track duration from 1 to 86400000 ms, rounded to the nearest millisecond
         - name: isrc
           value: ''
           type: query

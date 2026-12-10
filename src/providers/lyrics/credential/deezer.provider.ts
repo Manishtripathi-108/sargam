@@ -13,22 +13,20 @@ import type {
 } from '../../../types/lyrics';
 import {
     buildNormalizedLyrics,
+    durationFromSeconds,
     buildSearchQueries,
     markInstrumentalGaps,
     parsePlainLyrics,
     scoreTrackMatch,
     splitBackgroundVocals,
 } from '../../../utils/lyrics';
-import { createLyricsClient } from '../lyrics.http';
+import { createLyricsClient, firstPreferred } from '../lyrics.http';
 import type { LyricsProvider, LyricsQuery, LyricsSearchQuery } from '../lyrics.types';
 import DEEZER_ROUTES from './deezer.routes';
 
 /* ------------------------------- Constants -------------------------------- */
 
-const client = createLyricsClient({
-    browserHeaders: false,
-    headers: { Accept: 'application/json' },
-});
+const client = createLyricsClient();
 
 const GET_LYRICS_QUERY = `query GetLyrics($trackId: String!) {
   track(trackId: $trackId) {
@@ -64,15 +62,18 @@ async function authenticateDeezer(signal?: AbortSignal): Promise<string | null> 
     if (!cookie) return null;
 
     try {
-        const res = await client.post<DeezerAuthResponse>(DEEZER_ROUTES.AUTH_RENEW, '{}', {
-            headers: {
-                Cookie: cookie,
-                'Content-Type': 'application/json',
-                Referer: 'https://www.deezer.com/',
-                Origin: 'https://www.deezer.com',
-            },
-            signal,
-        });
+        const res = await client.post<DeezerAuthResponse>(
+            DEEZER_ROUTES.AUTH_RENEW,
+            {},
+            {
+                headers: {
+                    Cookie: cookie,
+                    Referer: 'https://www.deezer.com/',
+                    Origin: 'https://www.deezer.com',
+                },
+                signal,
+            }
+        );
         return res.data?.jwt || null;
     } catch {
         return null;
@@ -96,7 +97,7 @@ function pickBestDeezerTrack(tracks: DeezerSearchTrack[], query: LyricsQuery): D
     let bestScore = -Infinity;
 
     for (const track of tracks) {
-        const durationMs = track.duration && track.duration > 0 ? track.duration * 1_000 : undefined;
+        const durationMs = durationFromSeconds(track.duration);
         const score = scoreTrackMatch({
             candidateTitle: track.title,
             candidateArtist: track.artist?.name,
@@ -133,20 +134,21 @@ export const deezerProvider: LyricsProvider = {
     isConfigured: () => Boolean(env.DEEZER_ARL || env.DEEZER_REFRESH_TOKEN),
 
     async getLyrics(query: LyricsQuery, signal?: AbortSignal): Promise<NormalizedLyricsDocument | null> {
-        const jwt = await authenticateDeezer(signal);
-        if (!jwt || signal?.aborted) return null;
+        if (!this.isConfigured() || signal?.aborted) return null;
 
-        let matched: DeezerSearchTrack | null = null;
-        for (const term of buildSearchQueries(query.title, query.artist, query.album).slice(0, 2)) {
-            if (signal?.aborted) break;
-            const tracks = await searchDeezerTracks(term, signal);
-            if (tracks.length > 0) {
-                matched = pickBestDeezerTrack(tracks, query);
-                if (matched) break;
-            }
-        }
-
-        if (!matched || signal?.aborted) return null;
+        // The catalog is public. Only the final GraphQL request needs both a session and a track ID.
+        const terms = buildSearchQueries(query.title, query.artist, query.album).slice(0, 2);
+        const [jwt, matched] = await Promise.all([
+            authenticateDeezer(signal),
+            firstPreferred(
+                terms.map(
+                    (term) => async (requestSignal: AbortSignal) =>
+                        pickBestDeezerTrack(await searchDeezerTracks(term, requestSignal), query)
+                ),
+                signal
+            ),
+        ]);
+        if (!jwt || !matched || signal?.aborted) return null;
 
         try {
             const res = await client.post<DeezerGraphQLLyricsResponse>(
@@ -159,7 +161,6 @@ export const deezerProvider: LyricsProvider = {
                 {
                     headers: {
                         Authorization: `Bearer ${jwt}`,
-                        'Content-Type': 'application/json',
                     },
                     signal,
                 }
@@ -179,7 +180,7 @@ export const deezerProvider: LyricsProvider = {
                 title: matched.title,
                 artist: matched.artist?.name ?? query.artist,
                 album: matched.album?.title ?? query.album,
-                duration_ms: matched.duration && matched.duration > 0 ? matched.duration * 1_000 : query.durationMs,
+                duration_ms: durationFromSeconds(matched.duration) ?? query.durationMs,
                 ...(matched.isrc ? { isrc: matched.isrc } : {}),
                 ...(songwriters.length > 0 ? { songwriters } : {}),
                 ...(lyricsData.copyright ? { copyright: lyricsData.copyright } : {}),
@@ -270,7 +271,7 @@ export const deezerProvider: LyricsProvider = {
             title: track.title,
             artist: track.artist?.name || 'Unknown Artist',
             ...(track.album?.title ? { album: track.album.title } : {}),
-            ...(track.duration && track.duration > 0 ? { duration_ms: track.duration * 1_000 } : {}),
+            duration_ms: durationFromSeconds(track.duration),
             ...(track.isrc ? { isrc: track.isrc } : {}),
             sync_levels: ['word', 'line', 'unsynced'],
         }));

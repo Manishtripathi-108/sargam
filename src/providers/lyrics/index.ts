@@ -23,7 +23,7 @@ import { kpoeProvider } from './fallback/kpoe.provider';
 import { lyricsPlusProvider } from './fallback/lyricsplus.provider';
 import { paxSenixProvider } from './fallback/paxsenix.provider';
 import { simpMusicProvider } from './fallback/simpmusic.provider';
-import { lyricsTimeout, lyricsUpstreamError, runLyricsProvider } from './lyrics.http';
+import { getGraceWindowMs, lyricsTimeout, lyricsUpstreamError, runLyricsProvider } from './lyrics.http';
 import type { LyricsLookupOptions, LyricsProvider, LyricsQuery, LyricsSearchQuery } from './lyrics.types';
 
 /* -------------------------------- Registry -------------------------------- */
@@ -67,10 +67,6 @@ const TIER_SCORE: Readonly<Record<LyricsProviderTier, number>> = {
 const MAX_SEARCH_RESULTS = 15;
 
 /* ----------------------------- Ranking Helpers ---------------------------- */
-
-function getGraceWindowMs(): number {
-    return Math.min(1_200, Math.max(400, Math.floor(env.HTTP_TIMEOUT_MS / 4)));
-}
 
 /**
  * Scores a normalized document by non-instrumental content, sync quality
@@ -311,33 +307,22 @@ export async function searchLyricsCandidates(query: LyricsSearchQuery): Promise<
         if (!deduped.has(key)) deduped.set(key, item);
     }
 
-    const sorted = Array.from(deduped.values())
-        .sort((a, b) => {
-            const scoreA = scoreTrackMatch({
-                candidateTitle: a.title,
-                candidateArtist: a.artist,
-                candidateAlbum: a.album,
-                candidateDurationMs: a.duration_ms,
-                candidateIsrc: a.isrc,
-                queryTitle: query.q,
-                queryArtist: query.artist,
-                queryAlbum: query.album,
-                queryDurationMs: query.durationMs,
-            });
-            const scoreB = scoreTrackMatch({
-                candidateTitle: b.title,
-                candidateArtist: b.artist,
-                candidateAlbum: b.album,
-                candidateDurationMs: b.duration_ms,
-                candidateIsrc: b.isrc,
-                queryTitle: query.q,
-                queryArtist: query.artist,
-                queryAlbum: query.album,
-                queryDurationMs: query.durationMs,
-            });
-            return scoreB - scoreA;
-        })
-        .slice(0, MAX_SEARCH_RESULTS);
+    const sorted = Array.from(deduped.values(), (item) => ({
+        item,
+        score: scoreTrackMatch({
+            candidateTitle: item.title,
+            candidateArtist: item.artist,
+            candidateAlbum: item.album,
+            candidateDurationMs: item.duration_ms,
+            queryTitle: query.q,
+            queryArtist: query.artist,
+            queryAlbum: query.album,
+            queryDurationMs: query.durationMs,
+        }),
+    }))
+        .sort((a, b) => b.score - a.score)
+        .slice(0, MAX_SEARCH_RESULTS)
+        .map(({ item }) => item);
 
     return {
         items: sorted,

@@ -1,6 +1,7 @@
 const KUGOU_ROUTES = {
-    SEARCH: 'https://lyrics.kugou.com/search',
-    DOWNLOAD: 'https://lyrics.kugou.com/download',
+    BASE: 'https://lyrics.kugou.com',
+    SEARCH: '/search',
+    DOWNLOAD: '/download',
 } as const;
 
 export default KUGOU_ROUTES;

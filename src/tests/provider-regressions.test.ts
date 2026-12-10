@@ -1,6 +1,7 @@
 import type { ApiDiscoveryResponse } from '../types/core/api.model';
 import type { LyricsLookupResponse } from '../types/core/lyrics.model';
 import type { Paginated } from '../types/core/pagination.model';
+import { lyricsQuery, lyricsSearchQuery } from '../validators/common.validators';
 import axios, { AxiosError, type AxiosAdapter, type InternalAxiosRequestConfig } from 'axios';
 import assert from 'node:assert/strict';
 import { after, it } from 'node:test';
@@ -44,6 +45,100 @@ const respond = (config: InternalAxiosRequestConfig, data: unknown, status = 200
 const lyricsUrl = '/api/lyrics?title=Track&artist=Artist';
 const record = { id: 1, trackName: 'Track', artistName: 'Artist', duration: 180 };
 
+it('normalizes optional millisecond durations identically for lyrics lookup and search', () => {
+    for (const schema of [lyricsQuery, lyricsSearchQuery]) {
+        const metadata = { title: 'Track', q: 'Track', artist: 'Artist' };
+        for (const duration of [undefined, '', ' ']) {
+            assert.equal(schema.parse({ ...metadata, duration }).duration, undefined);
+        }
+        for (const duration of [0, -1, 0.2, 86_400_001, 'NaN', 'Infinity', true, ['1000']]) {
+            assert.equal(schema.safeParse({ ...metadata, duration }).success, false);
+        }
+        for (const duration of [1, 86_400_000]) {
+            assert.equal(schema.parse({ ...metadata, duration }).duration, duration);
+        }
+        assert.equal(schema.parse({ ...metadata, duration: ' 180000.7 ' }).duration, 180001);
+    }
+});
+
+it('starts both KuGou lookups before either settles and downloads only the eligible fallback', async () => {
+    const bothStarted = Promise.withResolvers<void>();
+    const searches: string[] = [];
+    const downloads: string[] = [];
+    const calls: InternalAxiosRequestConfig[] = [];
+    const candidate = { id: 'fallback', accesskey: 'fixture', song: 'Track', duration: 180001 };
+    upstream = async (config) => {
+        calls.push(config);
+        const params = config.params as { id: string; keyword: string };
+        if (config.url === '/download') {
+            downloads.push(params.id);
+            return respond(config, {});
+        }
+        searches.push(params.keyword);
+        if (searches.length === 2) bothStarted.resolve();
+        await bothStarted.promise;
+        const tooLong = { ...candidate, id: 'wrong-version', duration: 220000 };
+        return respond(config, { candidates: [params.keyword === 'Artist - Track' ? tooLong : candidate] });
+    };
+
+    await app.inject({ url: `${lyricsUrl}&provider=kugou&duration=180000.7` });
+    assert.deepEqual(searches, ['Artist - Track', 'Track Artist']);
+    assert.deepEqual(downloads, ['fallback']);
+    for (const config of calls) {
+        assert.ok(config.headers.get('User-Agent'));
+        assert.ok(config.headers.get('Accept-Language'));
+        assert.equal(config.headers.get('Content-Type'), undefined);
+        if (config.url === '/search') assert.equal((config.params as { duration: number }).duration, 180001);
+    }
+});
+
+it('returns preferred KuGou search results and cancels the pending alternate', async () => {
+    const alternateStarted = Promise.withResolvers<void>();
+    let alternateSignal: AbortSignal | undefined;
+    upstream = async (config) => {
+        if ((config.params as { keyword: string }).keyword === 'Artist - Track') {
+            await alternateStarted.promise;
+            return respond(config, { candidates: [{ id: 'preferred', song: 'Track', duration: 0 }] });
+        }
+        assert.ok(config.signal instanceof AbortSignal);
+        alternateSignal = config.signal;
+        alternateStarted.resolve();
+        await delay(5000, undefined, { signal: config.signal });
+        return respond(config, {});
+    };
+    const hits = await lyricsProviderRegistry.kugou.search!(
+        { q: 'Track', artist: 'Artist' },
+        AbortSignal.timeout(1000)
+    );
+    assert.deepEqual(
+        hits.map((item) => item.id),
+        ['preferred']
+    );
+    assert.equal(hits[0].duration_ms, undefined);
+    assert.ok(alternateSignal?.aborted);
+});
+
+it('recovers from a failed KuGou keyword and distinguishes an outage from empty results', async () => {
+    upstream = async (config) => {
+        if ((config.params as { keyword: string }).keyword === 'Artist - Track') {
+            throw new AxiosError('Fixture timeout', 'ETIMEDOUT', config);
+        }
+        return respond(config, { candidates: [{ id: 'fallback', song: 'Track' }] });
+    };
+    const hits = await lyricsProviderRegistry.kugou.search!({ q: 'Track', artist: 'Artist' });
+    assert.deepEqual(
+        hits.map((item) => item.id),
+        ['fallback']
+    );
+
+    upstream = async () => {
+        throw new AxiosError('Fixture upstream failure', 'ERR_NETWORK');
+    };
+    assert.equal((await app.inject({ url: `${lyricsUrl}&provider=kugou` })).statusCode, 502);
+    upstream = async (config) => respond(config, { candidates: [] });
+    assert.equal((await app.inject({ url: `${lyricsUrl}&provider=kugou` })).statusCode, 404);
+});
+
 it('searches for the requested format when the exact LRCLIB result has plain lyrics only', async () => {
     const calls: string[] = [];
     upstream = async (config) => {
@@ -64,6 +159,157 @@ it('searches for the requested format when the exact LRCLIB result has plain lyr
     assert.equal(response.statusCode, 200);
     assert.equal(response.json<{ data: LyricsLookupResponse }>().data.meta.provider_id, '2');
     assert.deepEqual(calls, ['/api/get', '/api/search']);
+});
+
+it('overlaps Deezer session renewal with catalog search and uses the JWT only for the matched track', async (test) => {
+    const previous = env.DEEZER_ARL;
+    env.DEEZER_ARL = 'fixture';
+    test.after(() => {
+        env.DEEZER_ARL = previous;
+    });
+    const catalogStarted = Promise.withResolvers<void>();
+    const requests: InternalAxiosRequestConfig[] = [];
+    upstream = async (config) => {
+        requests.push(config);
+        const host = new URL(config.url!).hostname;
+        if (host === 'auth.deezer.com') {
+            await catalogStarted.promise;
+            return respond(config, { jwt: 'fixture-jwt' });
+        }
+        if (host === 'api.deezer.com') {
+            catalogStarted.resolve();
+            return respond(config, { data: [{ id: 42, title: 'Track', duration: 180 }] });
+        }
+        return respond(config, { data: { track: { lyrics: { text: 'Fixture lyrics' } } } });
+    };
+    const response = await app.inject({ url: `${lyricsUrl}&provider=deezer&format=plain` });
+    assert.equal(response.statusCode, 200);
+    const graph = requests.at(-1)!;
+    assert.equal(graph.headers.get('Authorization'), 'Bearer fixture-jwt');
+    assert.equal(graph.headers.get('Content-Type'), 'application/json');
+    assert.equal(response.json<{ data: LyricsLookupResponse }>().data.meta.duration_ms, 180000);
+    for (const req of requests.filter((r) => r.method === 'get')) {
+        assert.ok(req.headers.get('Accept-Language'));
+        assert.equal(req.headers.get('Cookie'), undefined);
+        assert.equal(req.headers.get('Authorization'), undefined);
+        assert.equal(req.headers.get('Content-Type'), undefined);
+    }
+});
+
+it('uses native Android headers for QQ RPC and browser headers for its Smartbox fallback', async () => {
+    const calls: InternalAxiosRequestConfig[] = [];
+    upstream = async (config) => {
+        calls.push(config);
+        const data = config.method === 'post' ? {} : { data: { song: { itemlist: [{ mid: '123', name: 'Track' }] } } };
+        return respond(config, data);
+    };
+    const rows = await lyricsProviderRegistry.qqmusic.search!({ q: 'Track' });
+    assert.equal(rows[0]?.id, '123');
+    const rpc = calls.find((c) => c.method === 'post')!;
+    assert.match(String(rpc.headers.get('User-Agent')), /QQMusic/);
+    assert.equal(rpc.headers.get('Accept-Language'), undefined);
+    assert.equal(rpc.headers.get('Content-Type'), 'application/json');
+    const web = calls.find((c) => c.method === 'get')!;
+    assert.ok(web.headers.get('Accept-Language'));
+    assert.equal(web.headers.get('Content-Type'), undefined);
+});
+
+it('uses browser headers for Apple web subscribers and the native identity for Android subscribers', async (test) => {
+    const saved = {
+        APPLE_MUSIC_AUTH_TOKEN: env.APPLE_MUSIC_AUTH_TOKEN,
+        APPLE_MUSIC_ANDROID_AUTH_TOKEN: env.APPLE_MUSIC_ANDROID_AUTH_TOKEN,
+        APPLE_MUSIC_DEV_TOKEN: env.APPLE_MUSIC_DEV_TOKEN,
+    };
+    test.after(() => {
+        Object.assign(env, saved);
+    });
+    env.APPLE_MUSIC_AUTH_TOKEN = 'fixture-web';
+    env.APPLE_MUSIC_DEV_TOKEN = 'fixture-dev';
+    const calls: InternalAxiosRequestConfig[] = [];
+    upstream = async (config) => {
+        calls.push(config);
+        return respond(config, { results: { songs: { data: [{ id: '42', attributes: { name: 'Track' } }] } } });
+    };
+    for (const android of [undefined, 'fixture-android']) {
+        env.APPLE_MUSIC_ANDROID_AUTH_TOKEN = android;
+        const hits = await lyricsProviderRegistry.applemusic.search!({ q: 'Track' });
+        assert.equal(hits[0]?.id, '42');
+        const headers = calls.at(-1)!.headers;
+        assert.equal(headers.get('Authorization'), `Bearer ${android ?? 'fixture-dev'}`);
+        assert.equal(Boolean(headers.get('Accept-Language')), !android);
+        assert.equal(headers.get('music-user-token'), android ? undefined : 'fixture-web');
+        assert.equal(headers.get('Content-Type'), undefined);
+    }
+});
+
+it('sends Spotify client credentials as a form and confines session cookies to the web player', async (test) => {
+    const saved = {
+        SPOTIFY_COOKIE: env.SPOTIFY_COOKIE,
+        SPOTIFY_CLIENT_ID: env.SPOTIFY_CLIENT_ID,
+        SPOTIFY_CLIENT_SECRET: env.SPOTIFY_CLIENT_SECRET,
+        SPOTIFY_SECRETS_URL: env.SPOTIFY_SECRETS_URL,
+    };
+    test.after(() => {
+        Object.assign(env, saved);
+    });
+    Object.assign(env, {
+        SPOTIFY_COOKIE: 'fixture',
+        SPOTIFY_CLIENT_ID: 'test',
+        SPOTIFY_CLIENT_SECRET: 'test',
+        SPOTIFY_SECRETS_URL: undefined,
+    });
+    const calls: InternalAxiosRequestConfig[] = [];
+    upstream = async (config) => {
+        calls.push(config);
+        const host = new URL(config.url!).hostname;
+        if (host === 'accounts.spotify.com') return respond(config, { access_token: 'fixture-catalog' });
+        if (host === 'open.spotify.com') return respond(config, { accessToken: 'fixture-player' });
+        return respond(config, { tracks: { items: [{ id: '42', name: 'Track' }] } });
+    };
+    const hits = await lyricsProviderRegistry.spotify.search!({ q: 'Track' });
+    assert.equal(hits[0]?.id, '42');
+    const form = calls.find((req) => req.method === 'post')!;
+    assert.match(String(form.headers.get('Content-Type')), /^application\/x-www-form-urlencoded/);
+    assert.equal(form.data, 'grant_type=client_credentials');
+    const search = calls.at(-1)!;
+    assert.equal(search.headers.get('Authorization'), 'Bearer fixture-catalog');
+    assert.equal(search.headers.get('Cookie'), undefined);
+    assert.ok(search.headers.get('Accept-Language'));
+});
+
+it('prefers Musixmatch word timing when faster subtitles are also available', async (test) => {
+    const saved = env.MUSIXMATCH_SECRET;
+    env.MUSIXMATCH_SECRET = 'fixture';
+    test.after(() => {
+        env.MUSIXMATCH_SECRET = saved;
+    });
+    const subtitlesStarted = Promise.withResolvers<void>();
+    const paths: string[] = [];
+    upstream = async (config) => {
+        const path = new URL(config.url!).pathname.split('/').at(-1)!;
+        paths.push(path);
+        let body: unknown;
+        if (path === 'token.get') body = { user_token: 'fixture' };
+        if (path === 'track.search')
+            body = {
+                track_list: [
+                    { track: { track_id: 1, track_name: 'Track', has_richsync: 1, has_subtitles: 1, has_lyrics: 1 } },
+                ],
+            };
+        if (path === 'track.richsync.get') {
+            await subtitlesStarted.promise;
+            body = { richsync: { richsync_body: JSON.stringify([{ ts: 0, te: 1, l: [{ c: 'Word', o: 0 }] }]) } };
+        }
+        if (path === 'track.subtitle.get') {
+            subtitlesStarted.resolve();
+            body = { subtitle: { subtitle_body: JSON.stringify([{ text: 'Line', time: { total: 0 } }]) } };
+        }
+        return respond(config, { message: { header: { status_code: 200 }, body } });
+    };
+    const res = await app.inject({ url: `${lyricsUrl}&provider=musixmatch&format=structured` });
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.json<{ data: LyricsLookupResponse }>().data.lyrics.sync_level, 'word');
+    assert.deepEqual(paths, ['token.get', 'track.search', 'track.richsync.get', 'track.subtitle.get']);
 });
 
 it('rejects unrelated LRCLIB fallback results while allowing a matching collaborator', async () => {
@@ -120,8 +366,24 @@ it('aborts the active lyrics request at the shared deadline', { timeout: 4000 },
         return respond(config, {});
     };
     assert.equal((await app.inject({ url: lyricsUrl })).statusCode, 504);
-    assert.equal(signals.length, 1);
-    assert.equal(signals[0].aborted, true);
+    assert.equal(signals.length, 2);
+    assert.ok(signals.every((signal) => signal.aborted));
+});
+
+it('uses a usable LRCLIB search hit before a stalled exact lookup consumes the deadline', async () => {
+    let exactSignal: AbortSignal | undefined;
+    upstream = async (config) => {
+        if (config.url?.endsWith('/get')) {
+            assert.ok(config.signal instanceof AbortSignal);
+            exactSignal = config.signal;
+            await delay(3500, undefined, { signal: config.signal });
+            return respond(config, {});
+        }
+        return respond(config, [{ ...record, syncedLyrics: '[00:01.00]Matched' }]);
+    };
+    const result = await app.inject({ url: `${lyricsUrl}&provider=lrclib` });
+    assert.equal(result.statusCode, 200);
+    assert.ok(exactSignal?.aborted);
 });
 
 it('uses the configured Qobuz app ID on metadata and initializes user auth before native streams', async (test) => {

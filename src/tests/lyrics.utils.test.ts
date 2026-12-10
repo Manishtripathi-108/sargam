@@ -13,6 +13,7 @@ import {
     parsePlainLyrics,
     parseTtml,
     parseTtmlTimeMs,
+    scoreTrackMatch,
     serializeLyricsResponse,
     simplifyTrackName,
     splitBackgroundVocals,
@@ -28,6 +29,34 @@ const wrapTtml = (body: string, extraHead = '', attrs = 'itunes:timing="Word" xm
     `<body><div>${body}</div></body></tt>`;
 
 describe('lyrics utils - entities, timestamps & normalization', () => {
+    it('scores recording metadata independently and penalizes duration differences beyond ten seconds', () => {
+        const title = { candidateTitle: 'Hello', queryTitle: ' hello ' };
+        assert.equal(scoreTrackMatch({ ...title, candidateTitle: 'Hello (Official Video)' }), 65);
+        assert.equal(scoreTrackMatch({ ...title, candidateTitle: 'Hello Again' }), 40);
+        assert.equal(scoreTrackMatch({ candidateTitle: ' ', queryTitle: '' }), 0);
+        const track = {
+            ...title,
+            queryIsrc: 'US123',
+            candidateIsrc: ' us123 ',
+            queryArtist: 'Singer',
+            candidateArtist: 'Singer & Guest',
+            queryAlbum: 'Album',
+            candidateAlbum: 'Album',
+            queryDurationMs: 180000,
+        };
+        const base = 80 + 120 + 40 + 15;
+        for (const [delta, points] of [
+            [2000, 30],
+            [5000, 15],
+            [10000, 5],
+            [11000, -11],
+            [60000, -40],
+        ]) {
+            assert.equal(scoreTrackMatch({ ...track, candidateDurationMs: 180000 + delta }), base + points);
+        }
+        assert.equal(scoreTrackMatch({ ...track, candidateDurationMs: 0 }), base);
+    });
+
     it('decodes HTML/XML entities once without double-decoding &amp;', () => {
         assert.equal(decodeTextEntities('don&#x27;t &amp;#x27; &quot;stop&quot;&nbsp;now'), `don't &#x27; "stop" now`);
     });
@@ -168,6 +197,7 @@ describe('lyrics utils - TTML, Kugou KRC & QQ QRC parsers', () => {
             '[0,1000]<0,500,0>Sample <500,500,0>- Artist',
             '[1000,1000]<0,400,0>Lyrics by：<400,400,0>Writer',
             '[2000,2000]<0,300,0>Hel<300,400,0>lo <700,500,0>world',
+            `[language:${Buffer.from(JSON.stringify({ content: [{ type: 1, lyricContent: [['title'], ['credit'], ['translated lyric']] }] })).toString('base64')}]`,
         ].join('\n');
 
         const KRC_KEY = [
@@ -187,6 +217,10 @@ describe('lyrics utils - TTML, Kugou KRC & QQ QRC parsers', () => {
         const sung = doc.lines.filter((l) => !l.is_instrumental);
         assert.equal(sung.length, 1);
         assert.equal(sung[0].text, 'Hello world');
+        assert.equal(sung[0].translation, 'translated lyric');
+        const withIntro = parseKrcDocument(krcRaw.replace('[2000,2000]', '[20000,2000]'), { providerId: '123' });
+        assert.ok(withIntro?.lines[0].is_instrumental);
+        assert.deepEqual(withIntro.metadata.translations?.[0].lines, [{ line_index: 1, text: 'translated lyric' }]);
         assert.equal(sung[0].start_ms, 2_100);
         assert.equal(sung[0].words?.[0].syllables?.length, 2);
     });

@@ -67,7 +67,9 @@ function parseKrcLanguageTranslations(base64Json: string): string[] {
 }
 
 /**
- * Parses decrypted Kugou KRC content into a normalized word/syllable-timed document.
+ * Reads decrypted KRC in two passes. The first collects headers and timed rows in file order,
+ * so a translation header can appear after the lyrics it describes. The second turns each
+ * row’s relative syllable times into playback times and groups syllables into words.
  */
 export function parseKrcDocument(
     krcText: string,
@@ -85,35 +87,24 @@ export function parseKrcDocument(
     let tagAlbum: string | undefined;
     let rawTranslations: string[] = [];
 
-    const rawLines: Array<{
-        startMs: number;
-        endMs: number;
-        rawContent: string;
-        translationsIndex: number;
-    }> = [];
+    // * Translation entries follow the original timed rows, including credits removed from the final lyrics.
+    const rawLines: Array<{ startMs: number; endMs: number; rawContent: string }> = [];
 
-    let lyricIndex = 0;
     for (const rawRow of krcText.split('\n')) {
-        const trimmed = rawRow.replace(/\r$/, '').trim();
-        if (!trimmed || !trimmed.startsWith('[')) continue;
+        const trimmed = rawRow.trim();
+        if (!trimmed.startsWith('[')) continue;
 
         const offsetMatch = trimmed.match(OFFSET_REGEX);
         if (offsetMatch) {
-            globalOffsetMs = Number.parseInt(offsetMatch[1], 10) || 0;
+            globalOffsetMs = Number(offsetMatch[1]);
             continue;
         }
 
+        // [2000,1000] starts a one-second row at 2000 ms, before applying the file's offset.
         const lineMatch = trimmed.match(KRC_LINE_REGEX);
         if (lineMatch) {
-            const startMs = Math.max(0, (Number.parseInt(lineMatch[1], 10) || 0) + globalOffsetMs);
-            const durMs = Math.max(0, Number.parseInt(lineMatch[2], 10) || 0);
-            rawLines.push({
-                startMs,
-                endMs: startMs + durMs,
-                rawContent: lineMatch[3],
-                translationsIndex: lyricIndex,
-            });
-            lyricIndex++;
+            const startMs = Math.max(0, Number(lineMatch[1]) + globalOffsetMs);
+            rawLines.push({ startMs, endMs: startMs + Number(lineMatch[2]), rawContent: lineMatch[3] });
             continue;
         }
 
@@ -129,16 +120,17 @@ export function parseKrcDocument(
     }
 
     const lines: LyricLine[] = [];
-    const translationItems: LyricsTranslationTrack['lines'] = [];
     let isFirstNonEmpty = true;
     let hasSyllables = false;
 
-    for (const entry of rawLines) {
+    for (const [rowIndex, entry] of rawLines.entries()) {
         KRC_SYLLABLE_REGEX.lastIndex = 0;
         const pieces: TimedSyllablePiece[] = [];
         let fallbackText = '';
         let match: RegExpExecArray | null;
 
+        // In <300,150,0>la the syllable starts 300 ms into this row and lasts 150 ms.
+        // Keep whitespace tokens as word boundaries even when they carry no singing time.
         while ((match = KRC_SYLLABLE_REGEX.exec(entry.rawContent)) !== null) {
             const relMs = Number.parseInt(match[1], 10) || 0;
             const durMs = Number.parseInt(match[2], 10) || 0;
@@ -165,10 +157,8 @@ export function parseKrcDocument(
             hasSyllables = true;
         }
 
-        const translation = rawTranslations[entry.translationsIndex] || undefined;
-        if (translation) {
-            translationItems.push({ line_index: lines.length, text: translation });
-        }
+        // Read the translation by its source row, then attach it to the surviving lyric after credit filtering.
+        const translation = rawTranslations[rowIndex] || undefined;
 
         const startMs = words[0]?.start_ms ?? entry.startMs;
         const endMs = words.length > 0 ? Math.max(entry.endMs, words[words.length - 1].end_ms) : entry.endMs;
@@ -185,11 +175,16 @@ export function parseKrcDocument(
 
     lines.sort((a, b) => (a.start_ms ?? 0) - (b.start_ms ?? 0));
     const hasWords = lines.some((l) => Boolean(l.words?.length));
+    const playbackLines = markInstrumentalGaps(splitBackgroundVocals(lines));
+    // Translation metadata points into the returned timeline, where sorting and instrumental breaks can shift a line.
+    const translationItems: LyricsTranslationTrack['lines'] = playbackLines.flatMap((line, index) =>
+        line.translation ? [{ line_index: index, text: line.translation }] : []
+    );
 
     return buildNormalizedLyrics({
         provider: 'kugou',
         syncLevel: hasSyllables ? 'syllable' : hasWords ? 'word' : 'line',
-        lines: markInstrumentalGaps(splitBackgroundVocals(lines)),
+        lines: playbackLines,
         metadata: {
             provider_id: meta.providerId,
             ...(tagTitle ? { title: tagTitle } : {}),

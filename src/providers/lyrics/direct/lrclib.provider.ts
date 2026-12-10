@@ -8,6 +8,7 @@ import type {
 import type { LrcLibApiRecord } from '../../../types/lyrics';
 import {
     buildNormalizedLyrics,
+    durationFromSeconds,
     canServeLyricsFormat,
     parseLrc,
     parseLrcLibFile,
@@ -16,7 +17,7 @@ import {
     simplifyTrackName,
     splitBackgroundVocals,
 } from '../../../utils/lyrics';
-import { createLyricsClient } from '../lyrics.http';
+import { createLyricsClient, firstPreferred, type LyricsAttempt } from '../lyrics.http';
 import type { LyricsProvider, LyricsQuery, LyricsSearchQuery } from '../lyrics.types';
 import LRCLIB_ROUTES from './lrclib.routes';
 
@@ -25,9 +26,7 @@ import LRCLIB_ROUTES from './lrclib.routes';
 const MAX_DURATION_DELTA_MS = 15_000;
 
 const client = createLyricsClient({
-    browserHeaders: false,
     headers: {
-        Accept: 'application/json',
         'User-Agent': `${env.APP_NAME}/1.0.0 (${env.APP_URL})`,
     },
 });
@@ -48,8 +47,7 @@ function getRecordSyncLevels(record: LrcLibApiRecord): LyricsSyncLevel[] {
 }
 
 function mapLrcLibRecord(record: LrcLibApiRecord): NormalizedLyricsDocument | null {
-    const durationMs =
-        typeof record.duration === 'number' && record.duration > 0 ? Math.round(record.duration * 1_000) : undefined;
+    const durationMs = durationFromSeconds(record.duration);
     const baseMeta = {
         provider_id: String(record.id),
         title: record.trackName,
@@ -130,7 +128,7 @@ async function fetchExact(
         artist_name: query.artist,
     };
     if (query.album) params.album_name = query.album;
-    if (query.durationMs && query.durationMs > 0) params.duration = Math.round(query.durationMs / 1_000);
+    if (query.durationMs !== undefined) params.duration = Math.round(query.durationMs / 1_000);
 
     try {
         const res = await client.get<LrcLibApiRecord>(`${getBaseUrl()}${LRCLIB_ROUTES.GET}`, {
@@ -187,7 +185,7 @@ function pickBestCandidate(records: LrcLibApiRecord[], query: LyricsQuery): Norm
         const matchingArtist = splitArtists(rec.artistName).some((artist) => artists.includes(artist));
         if (!matchingTitle || !matchingArtist) continue;
 
-        const recDurationMs = typeof rec.duration === 'number' && rec.duration > 0 ? rec.duration * 1_000 : null;
+        const recDurationMs = durationFromSeconds(rec.duration);
         const differsInDuration = Boolean(
             query.durationMs && recDurationMs && Math.abs(recDurationMs - query.durationMs) > MAX_DURATION_DELTA_MS
         );
@@ -235,42 +233,37 @@ export const lrclibProvider: LyricsProvider = {
     isConfigured: () => true,
 
     async getLyrics(query: LyricsQuery, signal?: AbortSignal): Promise<NormalizedLyricsDocument | null> {
-        const exact = await fetchExact(query, query.title, signal);
-        if (exact) {
-            const mapped = mapLrcLibRecord(exact);
-            if (mapped && canServeLyricsFormat(mapped, query.format)) return mapped;
-        }
-
         const simplified = simplifyTrackName(query.title);
-        if (simplified !== query.title) {
-            const simplifiedExact = await fetchExact(query, simplified, signal);
-            if (simplifiedExact) {
-                const mapped = mapLrcLibRecord(simplifiedExact);
-                if (mapped && canServeLyricsFormat(mapped, query.format)) return mapped;
-            }
+        const titles = simplified === query.title ? [query.title] : [query.title, simplified];
+        const attempts: LyricsAttempt<NormalizedLyricsDocument>[] = titles.map((title) => async (requestSignal) => {
+            const record = await fetchExact(query, title, requestSignal);
+            const doc = record && mapLrcLibRecord(record);
+            return doc && canServeLyricsFormat(doc, query.format) ? doc : null;
+        });
+
+        // A catalog hit may lack the requested timing. Search variants still have to match the recording and format.
+        const filters = [{ trackName: query.title, artistName: query.artist }, { q: `${simplified} ${query.artist}` }];
+        for (const filter of filters) {
+            attempts.push(async (requestSignal) => pickBestCandidate(await searchRaw(filter, requestSignal), query));
         }
-
-        const candidates = await searchRaw({ trackName: query.title, artistName: query.artist }, signal);
-        const best = pickBestCandidate(candidates, query);
-        if (best || signal?.aborted) return best;
-
-        const broaderCandidates = await searchRaw({ q: `${simplified} ${query.artist}`.trim() }, signal);
-        return pickBestCandidate(broaderCandidates, query);
+        return firstPreferred(attempts, signal);
     },
 
     async search(query: LyricsSearchQuery, signal?: AbortSignal): Promise<LyricsSearchCandidate[]> {
-        let records = query.artist
-            ? await searchRaw({ trackName: query.q, artistName: query.artist }, signal)
-            : await searchRaw({ q: query.q }, signal);
-
-        if (records.length === 0 && query.artist) {
-            records = await searchRaw({ q: `${query.q} ${query.artist}` }, signal);
-        }
-        return records
+        const filters = query.artist
+            ? [{ trackName: query.q, artistName: query.artist }, { q: `${query.q} ${query.artist}` }]
+            : [{ q: query.q }];
+        const records = await firstPreferred(
+            filters.map((filter) => async (requestSignal: AbortSignal) => {
+                const rows = await searchRaw(filter, requestSignal);
+                return rows.length ? rows : null;
+            }),
+            signal
+        );
+        return (records ?? [])
             .filter((rec) => Boolean(rec.trackName && rec.artistName))
             .map((rec) => {
-                const durationMs =
-                    typeof rec.duration === 'number' && rec.duration > 0 ? Math.round(rec.duration * 1_000) : undefined;
+                const durationMs = durationFromSeconds(rec.duration);
                 return {
                     id: String(rec.id),
                     provider: 'lrclib',

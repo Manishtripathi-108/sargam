@@ -14,12 +14,13 @@ import type {
 } from '../../../types/lyrics';
 import {
     buildNormalizedLyrics,
+    durationFromSeconds,
     markInstrumentalGaps,
     parsePlainLyrics,
     scoreTrackMatch,
     splitBackgroundVocals,
 } from '../../../utils/lyrics';
-import { createLyricsClient } from '../lyrics.http';
+import { createLyricsClient, firstPreferred, type LyricsAttempt } from '../lyrics.http';
 import type { LyricsProvider, LyricsQuery, LyricsSearchQuery } from '../lyrics.types';
 import MUSIXMATCH_ROUTES from './musixmatch.routes';
 import { createHmac } from 'node:crypto';
@@ -28,10 +29,7 @@ import { createHmac } from 'node:crypto';
 
 const MAX_DURATION_DELTA_MS = 12_000;
 
-const client = createLyricsClient({
-    browserHeaders: false,
-    headers: { Accept: 'application/json' },
-});
+const client = createLyricsClient();
 
 /* -------------------------------- Helpers --------------------------------- */
 
@@ -101,6 +99,7 @@ function parseRichSyncBody(richsyncBody: string): LyricLine[] {
             (w): w is { c: string; o: number } =>
                 typeof w.c === 'string' && w.c.trim().length > 0 && typeof w.o === 'number'
         );
+        // RichSync stores word starts as offsets from the line. Each word ends at the next start or the line end.
         const words: LyricWord[] = tokens.map((tok, idx) => {
             const startMs = lineStartMs + Math.round(tok.o * 1_000);
             const nextStart = idx + 1 < tokens.length ? lineStartMs + Math.round(tokens[idx + 1].o * 1_000) : lineEndMs;
@@ -186,11 +185,9 @@ export const musixmatchProvider: LyricsProvider = {
         let bestScore = -Infinity;
 
         for (const track of tracks) {
-            const trackDurMs =
-                typeof track.track_length === 'number' && track.track_length > 0 ? track.track_length * 1_000 : null;
+            const trackDurMs = durationFromSeconds(track.track_length);
             if (
-                query.durationMs &&
-                query.durationMs > 0 &&
+                query.durationMs !== undefined &&
                 trackDurMs &&
                 Math.abs(trackDurMs - query.durationMs) > MAX_DURATION_DELTA_MS
             ) {
@@ -220,8 +217,7 @@ export const musixmatchProvider: LyricsProvider = {
         if (!best || signal?.aborted) return null;
 
         const trackId = String(best.track_id);
-        const durationMs =
-            typeof best.track_length === 'number' && best.track_length > 0 ? best.track_length * 1_000 : undefined;
+        const durationMs = durationFromSeconds(best.track_length);
         const baseMeta = {
             provider_id: trackId,
             title: best.track_name,
@@ -230,70 +226,77 @@ export const musixmatchProvider: LyricsProvider = {
             ...(durationMs ? { duration_ms: durationMs } : {}),
         };
 
-        if (best.has_richsync === 1) {
-            const rich = await signedGet<{ richsync?: { richsync_body?: string } }>(
-                MUSIXMATCH_ROUTES.TRACK_RICHSYNC,
-                token,
-                { track_id: trackId },
-                signal
-            );
-            const rawRich = rich?.richsync?.richsync_body;
-            if (rawRich) {
-                const lines = parseRichSyncBody(rawRich);
-                if (lines.length > 0) {
+        const attempts: LyricsAttempt<NormalizedLyricsDocument>[] = [];
+        if (best.has_richsync === 1)
+            attempts.push(async (requestSignal) => {
+                const rich = await signedGet<{ richsync?: { richsync_body?: string } }>(
+                    MUSIXMATCH_ROUTES.TRACK_RICHSYNC,
+                    token,
+                    { track_id: trackId },
+                    requestSignal
+                );
+                const rawRich = rich?.richsync?.richsync_body;
+                if (rawRich) {
+                    const lines = parseRichSyncBody(rawRich);
+                    if (lines.length > 0) {
+                        return buildNormalizedLyrics({
+                            provider: 'musixmatch',
+                            syncLevel: 'word',
+                            lines,
+                            metadata: baseMeta,
+                        });
+                    }
+                }
+                return null;
+            });
+
+        if (best.has_subtitles === 1)
+            attempts.push(async (requestSignal) => {
+                const sub = await signedGet<{ subtitle?: { subtitle_body?: string } }>(
+                    MUSIXMATCH_ROUTES.TRACK_SUBTITLE,
+                    token,
+                    { track_id: trackId, subtitle_format: 'mxm' },
+                    requestSignal
+                );
+                const rawSub = sub?.subtitle?.subtitle_body;
+                if (rawSub) {
+                    const lines = parseSubtitleBody(rawSub);
+                    if (lines.length > 0) {
+                        return buildNormalizedLyrics({
+                            provider: 'musixmatch',
+                            syncLevel: 'line',
+                            lines,
+                            metadata: baseMeta,
+                        });
+                    }
+                }
+                return null;
+            });
+
+        if (best.has_lyrics === 1)
+            attempts.push(async (requestSignal) => {
+                const lyr = await signedGet<{
+                    lyrics?: { lyrics_body?: string; lyrics_copyright?: string; instrumental?: number };
+                }>(MUSIXMATCH_ROUTES.TRACK_LYRICS, token, { track_id: trackId }, requestSignal);
+                const rawPlain = lyr?.lyrics?.lyrics_body?.trim() ?? '';
+                const isInstrumental = lyr?.lyrics?.instrumental === 1;
+                if (rawPlain || isInstrumental) {
                     return buildNormalizedLyrics({
                         provider: 'musixmatch',
-                        syncLevel: 'word',
-                        lines,
-                        metadata: baseMeta,
+                        syncLevel: 'unsynced',
+                        lines: rawPlain ? parsePlainLyrics(rawPlain) : [],
+                        instrumental: isInstrumental,
+                        plainText: rawPlain || undefined,
+                        metadata: {
+                            ...baseMeta,
+                            ...(lyr?.lyrics?.lyrics_copyright ? { copyright: lyr.lyrics.lyrics_copyright } : {}),
+                        },
                     });
                 }
-            }
-        }
+                return null;
+            });
 
-        if (best.has_subtitles === 1 && !signal?.aborted) {
-            const sub = await signedGet<{ subtitle?: { subtitle_body?: string } }>(
-                MUSIXMATCH_ROUTES.TRACK_SUBTITLE,
-                token,
-                { track_id: trackId, subtitle_format: 'mxm' },
-                signal
-            );
-            const rawSub = sub?.subtitle?.subtitle_body;
-            if (rawSub) {
-                const lines = parseSubtitleBody(rawSub);
-                if (lines.length > 0) {
-                    return buildNormalizedLyrics({
-                        provider: 'musixmatch',
-                        syncLevel: 'line',
-                        lines,
-                        metadata: baseMeta,
-                    });
-                }
-            }
-        }
-
-        if (best.has_lyrics === 1 && !signal?.aborted) {
-            const lyr = await signedGet<{
-                lyrics?: { lyrics_body?: string; lyrics_copyright?: string; instrumental?: number };
-            }>(MUSIXMATCH_ROUTES.TRACK_LYRICS, token, { track_id: trackId }, signal);
-            const rawPlain = lyr?.lyrics?.lyrics_body?.trim() ?? '';
-            const isInstrumental = lyr?.lyrics?.instrumental === 1;
-            if (rawPlain || isInstrumental) {
-                return buildNormalizedLyrics({
-                    provider: 'musixmatch',
-                    syncLevel: 'unsynced',
-                    lines: rawPlain ? parsePlainLyrics(rawPlain) : [],
-                    instrumental: isInstrumental,
-                    plainText: rawPlain || undefined,
-                    metadata: {
-                        ...baseMeta,
-                        ...(lyr?.lyrics?.lyrics_copyright ? { copyright: lyr.lyrics.lyrics_copyright } : {}),
-                    },
-                });
-            }
-        }
-
-        return null;
+        return firstPreferred(attempts, signal);
     },
 
     async search(query: LyricsSearchQuery, signal?: AbortSignal): Promise<LyricsSearchCandidate[]> {
@@ -330,9 +333,7 @@ export const musixmatchProvider: LyricsProvider = {
                     title: track.track_name,
                     artist: track.artist_name,
                     ...(track.album_name ? { album: track.album_name } : {}),
-                    ...(track.track_length && track.track_length > 0
-                        ? { duration_ms: track.track_length * 1_000 }
-                        : {}),
+                    duration_ms: durationFromSeconds(track.track_length),
                     sync_levels: syncLevels.length > 0 ? syncLevels : ['unsynced'],
                 };
             });

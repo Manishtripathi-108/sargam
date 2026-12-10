@@ -132,7 +132,7 @@ Request → Route → Service → Provider → External API
 Write comments assuming another developer—or your future self—is returning to the file a year later. Keep code clean, scannable, and high-signal.
 
 - **Prioritize signal over noise:** Never add redundant comments that merely restate what the code does (e.g., `// increment counter`, `// register plugins`).
-- **Explain the _why_, not the _what_:** Reserve inline comments for non-obvious business logic, architectural invariants, ordering constraints, edge cases, performance trade-offs, and upstream API quirks.
+- **Explain how non-obvious functions work.** For a parser, matcher, or multi-request lookup, describe its input, the main transformations, and why their order matters. Place short comments beside the steps a reader would struggle to reconstruct. A small example can clarify a wire format, unit conversion, or index mapping.
 - **Self-documenting code first:** Prefer expressive symbol names and clear structure; add comments only where intent or external context would otherwise be lost.
 
 ### 2. JSDoc Standards for Types & Interfaces

@@ -1,8 +1,9 @@
 import { env } from '../../../config/env';
 import type { NormalizedLyricsDocument } from '../../../types/core/lyrics.model';
-import type { SimpMusicApiResponse, SimpMusicEntry } from '../../../types/lyrics';
+import type { SimpMusicApiResponse } from '../../../types/lyrics';
 import {
     buildNormalizedLyrics,
+    durationFromSeconds,
     markInstrumentalGaps,
     parseEnhancedLrc,
     parseLrc,
@@ -16,10 +17,7 @@ import type { LyricsProvider, LyricsQuery } from '../lyrics.types';
 
 const MAX_DURATION_DELTA_MS = 10_000;
 
-const client = createLyricsClient({
-    browserHeaders: false,
-    headers: { Accept: 'application/json' },
-});
+const client = createLyricsClient();
 
 /* -------------------------------- Helpers --------------------------------- */
 
@@ -53,28 +51,23 @@ export const simpMusicProvider: LyricsProvider = {
             const entries = res.data?.success && Array.isArray(res.data.data) ? res.data.data : [];
             if (entries.length === 0) return null;
 
-            let best: SimpMusicEntry | null = null;
-            let bestDelta = Infinity;
-
-            for (const entry of entries) {
-                const entryDurMs =
-                    typeof entry.duration === 'number' && entry.duration > 0 ? entry.duration * 1_000 : 0;
-                const delta =
-                    query.durationMs && query.durationMs > 0 && entryDurMs > 0
-                        ? Math.abs(entryDurMs - query.durationMs)
-                        : 0;
-                if (query.durationMs && query.durationMs > 0 && entryDurMs > 0 && delta > MAX_DURATION_DELTA_MS) {
-                    continue;
-                }
-                if (delta < bestDelta) {
-                    bestDelta = delta;
-                    best = entry;
+            // The video ID already identifies the recording. Use length to break ties between submissions
+            // when comparable timings exist, and keep the provider's first entry as the video-ID fallback.
+            let best = entries[0];
+            let entryDurMs = durationFromSeconds(best.duration);
+            if (query.durationMs !== undefined) {
+                let closest = Infinity;
+                for (const entry of entries) {
+                    const durationMs = durationFromSeconds(entry.duration);
+                    if (durationMs === undefined) continue;
+                    const delta = Math.abs(durationMs - query.durationMs);
+                    if (delta <= MAX_DURATION_DELTA_MS && delta < closest) {
+                        best = entry;
+                        entryDurMs = durationMs;
+                        closest = delta;
+                    }
                 }
             }
-
-            best ??= entries[0];
-            const entryDurMs =
-                typeof best.duration === 'number' && best.duration > 0 ? Math.round(best.duration * 1_000) : undefined;
             const meta = {
                 provider_id: query.videoId,
                 title: best.songTitle ?? query.title,

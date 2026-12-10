@@ -7,10 +7,7 @@ import type { LyricsProvider, LyricsQuery } from '../lyrics.types';
 
 /* ------------------------------- Client ----------------------------------- */
 
-const client = createLyricsClient({
-    browserHeaders: false,
-    headers: { Accept: 'application/json' },
-});
+const client = createLyricsClient();
 
 /* -------------------------------- Provider -------------------------------- */
 
@@ -30,12 +27,13 @@ export const betterLyricsProvider: LyricsProvider = {
         const endpoint = env.BETTER_LYRICS_BASE_URL;
         if (!endpoint) return null;
 
-        const durationSec = query.durationMs && query.durationMs > 0 ? Math.round(query.durationMs / 1_000) : undefined;
+        const durationSec = query.durationMs !== undefined ? Math.round(query.durationMs / 1_000) : undefined;
         const params: Record<string, string> = {
             s: query.title,
             a: query.artist,
         };
-        if (durationSec && durationSec > 0) params.d = String(durationSec);
+        // BetterLyrics accepts whole seconds. Omit a subsecond length that rounds to zero.
+        if (durationSec) params.d = String(durationSec);
         if (query.album) params.al = query.album;
 
         try {

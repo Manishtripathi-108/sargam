@@ -36,10 +36,7 @@ import ITUNES_SEARCH_URL from './paxsenix.routes';
 
 const MAX_DURATION_DELTA_MS = 12_000;
 
-const client = createLyricsClient({
-    browserHeaders: false,
-    headers: { Accept: 'application/json, text/plain, */*' },
-});
+const client = createLyricsClient();
 
 /* -------------------------------- Helpers --------------------------------- */
 
@@ -193,8 +190,7 @@ export const paxSenixProvider: LyricsProvider = {
         for (const candidate of candidates) {
             if (!candidate.trackId || !candidate.trackName) continue;
             if (
-                query.durationMs &&
-                query.durationMs > 0 &&
+                query.durationMs !== undefined &&
                 candidate.trackTimeMillis &&
                 Math.abs(candidate.trackTimeMillis - query.durationMs) > MAX_DURATION_DELTA_MS
             ) {
