@@ -10,7 +10,6 @@ const GAANA_ROUTES = {
         SEARCH: 'search',
         SEARCH_TRENDING: 'searchTrending',
         SONG_DETAILS: 'songDetail',
-        SONG_LYRICS: 'songLyrics',
         SONG_SIMILAR: 'songSimilar',
         ALBUM_DETAILS: 'albumDetail',
         ARTIST_DETAILS: 'artistDetail',
@@ -26,7 +25,6 @@ const GAANA_ROUTES = {
 
     /** Endpoints served under `https://apiv2.gaana.com` */
     V2: {
-        SONG_LYRICS_URL: '/lyrics/url',
         ARTIST_TRACKS: '/home/artist/tracks/{id}',
         ARTIST_ALBUMS: '/home/artist/album/{id}',
         ARTIST_PLAYLISTS: '/home/artist/playlist/{id}',

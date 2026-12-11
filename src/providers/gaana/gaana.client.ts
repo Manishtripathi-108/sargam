@@ -61,11 +61,3 @@ export const gaanaStreamClient = createHttpClient({
         'Content-Type': 'application/x-www-form-urlencoded',
     },
 });
-
-export const gaanaCdnClient = createHttpClient({
-    baseURL: 'https://a10.gaanacdn.com',
-    headers: {
-        ...SHARED_GAANA_HEADERS,
-        Accept: 'text/plain, */*',
-    },
-});

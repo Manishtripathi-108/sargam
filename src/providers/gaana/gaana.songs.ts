@@ -1,11 +1,6 @@
 import type { Paginated } from '../../types/core/pagination.model';
-import type { Song, SongLyrics, StreamItem, StreamQuality } from '../../types/core/song.model';
-import type {
-    GaanaLyricsUrlResponse,
-    GaanaSongLyricsResponse,
-    GaanaSongResponse,
-    GaanaStreamUrlResponse,
-} from '../../types/gaana';
+import type { Song, StreamItem, StreamQuality } from '../../types/core/song.model';
+import type { GaanaSongResponse, GaanaStreamUrlResponse } from '../../types/gaana';
 import { decryptAudio } from '../../utils/decrypt.utils';
 import { AppError, assertData } from '../../utils/error.utils';
 import { buildStreamItemsFromAudio, selectPreferredStream } from '../../utils/stream.utils';
@@ -13,8 +8,8 @@ import { extractId } from '../../utils/url.utils';
 import type { PaginationInput } from '../provider.types';
 import { fetchSongsByIds } from '../shared/songs.batch';
 import { getSongs as getArtistSongs } from './gaana.artists';
-import { gaanaCdnClient, gaanaClient, gaanaRecClient, gaanaStreamClient, gaanaV2Client } from './gaana.client';
-import { mapSong, stripHtmlTags } from './gaana.mapper';
+import { gaanaClient, gaanaRecClient, gaanaStreamClient } from './gaana.client';
+import { mapSong } from './gaana.mapper';
 import GAANA_ROUTES from './gaana.routes';
 
 const GAANA_BITRATES: Record<'very_low' | 'low' | 'medium' | 'high', number> = {
@@ -182,55 +177,4 @@ export async function getRelated({
         sortBy: 'popularity',
         sortOrder: 'desc',
     });
-}
-
-export async function getLyrics(id: string): Promise<SongLyrics> {
-    let trackId = id;
-    let seokey: string | null = null;
-
-    if (!/^\d+$/.test(id)) {
-        const data = await fetchRawSong(id);
-        const track = data.tracks[0];
-        trackId = track.track_id;
-        seokey = track.seokey || id;
-    }
-
-    const lyricsUrlRes = await gaanaV2Client.get<GaanaLyricsUrlResponse>(GAANA_ROUTES.V2.SONG_LYRICS_URL, {
-        params: { track_id: trackId },
-    });
-
-    if (lyricsUrlRes.data?.lyrics_url) {
-        const lrcRes = await gaanaCdnClient.get<string>(lyricsUrlRes.data.lyrics_url, {
-            responseType: 'text',
-        });
-        const lrcText = assertData(lrcRes.data, '[Gaana] Lyrics not found');
-        const isLrc = lyricsUrlRes.data.lyrics_type === 'lrc';
-
-        return {
-            lyrics: lrcText.trim(),
-            type: isLrc ? 'lrc' : 'text',
-            synced: isLrc,
-            source: 'gaana',
-        };
-    }
-
-    if (seokey) {
-        const htmlRes = await gaanaClient.post<GaanaSongLyricsResponse>('/', null, {
-            params: {
-                seokey,
-                type: GAANA_ROUTES.WEB.SONG_LYRICS,
-            },
-        });
-        const cleaned = stripHtmlTags(htmlRes.data?.lyrics_html);
-        if (cleaned) {
-            return {
-                lyrics: cleaned,
-                type: 'text',
-                synced: false,
-                source: 'gaana',
-            };
-        }
-    }
-
-    throw new AppError('[Gaana] Lyrics not found', 404);
 }
