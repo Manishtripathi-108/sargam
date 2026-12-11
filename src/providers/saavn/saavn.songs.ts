@@ -1,6 +1,6 @@
 import type { Paginated } from '../../types/core/pagination.model';
-import type { Song, SongLyrics, StreamItem, StreamQuality } from '../../types/core/song.model';
-import type { SaavnLyrics, SaavnSongResponse, SaavnSongSuggestionResponse } from '../../types/saavn';
+import type { Song, StreamItem, StreamQuality } from '../../types/core/song.model';
+import type { SaavnSongResponse, SaavnSongSuggestionResponse } from '../../types/saavn';
 import { decryptAudio } from '../../utils/decrypt.utils';
 import { AppError, assertData } from '../../utils/error.utils';
 import { createPaginatedResponse } from '../../utils/pagination.utils';
@@ -223,19 +223,4 @@ export async function getStreamUrl(id: string, quality: StreamQuality = 'high'):
     }
 
     return selected;
-}
-
-export async function getLyrics(songId: string): Promise<SongLyrics> {
-    const res = await saavnClient.get<SaavnLyrics>('/', {
-        params: {
-            lyrics_id: songId,
-            __call: SAAVN_ROUTES.SONG.LYRICS,
-        },
-    });
-
-    const lyrics = assertData(res.data?.lyrics, '[Saavn] Lyrics not found');
-    return {
-        lyrics,
-        source: 'saavn',
-    };
 }

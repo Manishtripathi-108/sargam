@@ -50,6 +50,3 @@ export const getSongStreams = async (id: string, opts: ServiceOptions): Promise<
         streams,
     };
 };
-
-export const getSongLyrics = (id: string, opts: ServiceOptions) =>
-    executeProvider(() => resolveProvider(opts).songs.getLyrics(id), 'Failed to fetch lyrics');

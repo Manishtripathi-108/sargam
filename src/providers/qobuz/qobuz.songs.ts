@@ -1,5 +1,5 @@
 import { env } from '../../config/env';
-import type { SongLyrics, StreamItem, StreamQuality } from '../../types/core/song.model';
+import type { StreamItem, StreamQuality } from '../../types/core/song.model';
 import type { QobuzFileUrlResponse, QobuzQuality, QobuzStreamResponse, QobuzTrack } from '../../types/qobuz';
 import { AppError, assertData } from '../../utils/error.utils';
 import { createHttpClient } from '../../utils/http.utils';
@@ -247,8 +247,4 @@ export async function getRelated({
     }
 
     return getArtistTopTracks({ id: String(artistId), limit, offset, page });
-}
-
-export async function getLyrics(_id: string): Promise<SongLyrics> {
-    throw new AppError('[Qobuz] Lyrics are not supported by this provider', 501);
 }

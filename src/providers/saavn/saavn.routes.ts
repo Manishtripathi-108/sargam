@@ -15,7 +15,6 @@ const SAAVN_ROUTES = {
         LINK: 'webapi.get',
         SUGGESTIONS: 'webradio.getSong',
         RECO: 'reco.getreco',
-        LYRICS: 'lyrics.getLyrics',
         STATION: 'webradio.createEntityStation',
     },
     ALBUM: {
