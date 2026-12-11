@@ -17,6 +17,7 @@ import { musixmatchProvider } from './credential/musixmatch.provider';
 import { spotifyProvider } from './credential/spotify.provider';
 import { kugouProvider } from './direct/kugou.provider';
 import { lrclibProvider } from './direct/lrclib.provider';
+import { lrcredProvider } from './direct/lrcred.provider';
 import { qqmusicProvider } from './direct/qqmusic.provider';
 import { betterLyricsProvider } from './fallback/betterlyrics.provider';
 import { kpoeProvider } from './fallback/kpoe.provider';
@@ -29,6 +30,7 @@ import type { LyricsLookupOptions, LyricsProvider, LyricsQuery, LyricsSearchQuer
 /* -------------------------------- Registry -------------------------------- */
 
 export const lyricsProviderRegistry = {
+    lrcred: lrcredProvider,
     lrclib: lrclibProvider,
     qqmusic: qqmusicProvider,
     kugou: kugouProvider,
@@ -44,7 +46,7 @@ export const lyricsProviderRegistry = {
 } satisfies Record<LyricsProviderId, LyricsProvider>;
 
 const PROVIDER_TIERS: ReadonlyArray<readonly LyricsProviderId[]> = [
-    ['lrclib', 'qqmusic', 'kugou'],
+    ['lrcred', 'lrclib', 'qqmusic', 'kugou'],
     ['applemusic', 'spotify', 'deezer', 'musixmatch'],
     ['betterlyrics', 'paxsenix', 'lyricsplus', 'kpoe', 'simpmusic'],
 ];

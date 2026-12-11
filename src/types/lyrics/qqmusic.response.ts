@@ -39,6 +39,9 @@ export interface QQMusicRpcEnvelope<T> {
 export interface QQMusicMobileSearchData {
     body?: {
         item_song?: QQMusicSongItem[];
+        song?: {
+            list?: QQMusicSongItem[];
+        };
     };
 }
 

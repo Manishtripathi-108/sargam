@@ -1,6 +1,7 @@
 import { env } from '../../../config/env';
 import type { LyricLine, LyricsTranslationTrack, NormalizedLyricsDocument } from '../../../types/core/lyrics.model';
 import type { KugouLanguageHeader } from '../../../types/lyrics';
+import { decodeTextEntities } from '../../../utils/common.utils';
 import {
     buildNormalizedLyrics,
     markInstrumentalGaps,
@@ -13,6 +14,7 @@ import zlib from 'node:zlib';
 /* ------------------------------- Constants -------------------------------- */
 
 const KRC_MAGIC = Buffer.from('krc1');
+const PURE_MUSIC_PLACEHOLDER = '纯音乐，请欣赏';
 
 const OFFSET_REGEX = /^\[offset:\s*([+-]?\d+)\s*\]$/i;
 const META_REGEX = /^\[([a-z]+):(.*)\]$/i;
@@ -20,6 +22,8 @@ const KRC_LINE_REGEX = /^\[(\d+),(\d+)\](.*)$/;
 const KRC_SYLLABLE_REGEX = /<(\d+),(\d+),\d+>([^<]*)/g;
 const CREDIT_PREFIX_REGEX =
     /^(?:lyrics\s*by|written\s*by|composed\s*by|produced\s*by|arranged\s*by|recorded\s*(?:at|by)|mixed\s*by|remixed\s*by|mastered\s*by|mastering|vocals?|guitar|bass|drums|keyboards|strings|作\s*词|作\s*曲|编\s*曲|制\s*作(?:人)?|演\s*唱|录\s*音|混\s*音|母\s*带|吉\s*他|贝\s*斯|鼓)\s*[:：]/i;
+const HEAD_TAIL_CREDIT_COLON_REGEX = /^[^\s：:][^：:]{0,14}：.+/;
+const HEAD_TAIL_CREDIT_WINDOW = 12;
 
 /* -------------------------------- Decryption ------------------------------ */
 
@@ -50,8 +54,15 @@ export function decryptKrc(base64Content: string, customKey?: Buffer | Uint8Arra
 
 /* --------------------------------- Parsing -------------------------------- */
 
-function isCreditLine(text: string, isFirstLine: boolean): boolean {
-    if (CREDIT_PREFIX_REGEX.test(text.trim())) return true;
+function isCreditLine(text: string, isFirstLine: boolean, rowIndex: number, totalRows: number): boolean {
+    const trimmed = text.trim();
+    if (CREDIT_PREFIX_REGEX.test(trimmed)) return true;
+    if (
+        (rowIndex < HEAD_TAIL_CREDIT_WINDOW || totalRows - rowIndex <= HEAD_TAIL_CREDIT_WINDOW) &&
+        HEAD_TAIL_CREDIT_COLON_REGEX.test(trimmed)
+    ) {
+        return true;
+    }
     if (isFirstLine && /(?:\s-\s|\s–\s|\s—\s)/.test(text)) return true;
     return false;
 }
@@ -135,7 +146,7 @@ export function parseKrcDocument(
         while ((match = KRC_SYLLABLE_REGEX.exec(entry.rawContent)) !== null) {
             const relMs = Number.parseInt(match[1], 10) || 0;
             const durMs = Number.parseInt(match[2], 10) || 0;
-            const sylText = match[3];
+            const sylText = decodeTextEntities(match[3]);
             fallbackText += sylText;
 
             if (sylText.trim() === '') {
@@ -147,10 +158,26 @@ export function parseKrcDocument(
         }
 
         const words = mergeSyllablePiecesToWords(pieces);
-        const text = (words.length > 0 ? words.map((w) => w.text).join(' ') : fallbackText).trim();
+        const text = decodeTextEntities((words.length > 0 ? words.map((w) => w.text).join(' ') : fallbackText).trim());
         if (!text) continue;
+        if (text.includes(PURE_MUSIC_PLACEHOLDER)) {
+            return buildNormalizedLyrics({
+                provider: 'kugou',
+                syncLevel: 'unsynced',
+                lines: [],
+                instrumental: true,
+                metadata: {
+                    provider_id: meta.providerId,
+                    ...(tagTitle ? { title: tagTitle } : {}),
+                    ...(tagArtist ? { artist: tagArtist } : {}),
+                    ...(tagAlbum ? { album: tagAlbum } : {}),
+                    ...(meta.durationMs ? { duration_ms: meta.durationMs } : {}),
+                    ...(meta.language ? { language: meta.language } : {}),
+                },
+            });
+        }
 
-        const credit = isCreditLine(text, isFirstNonEmpty);
+        const credit = isCreditLine(text, isFirstNonEmpty, rowIndex, rawLines.length);
         isFirstNonEmpty = false;
         if (credit) continue;
 

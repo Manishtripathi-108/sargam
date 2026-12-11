@@ -423,7 +423,7 @@ export function normalizeTtmlResponse(params: {
             instrumental: false,
             ...(songwriters.length > 0 ? { songwriters } : {}),
             ...(params.metadata?.copyright ? { copyright: params.metadata.copyright } : {}),
-            ...(params.metadata?.licence ? { licence: params.metadata.licence } : {}),
+            ...(params.metadata?.license ? { license: params.metadata.license } : {}),
             ...(agents.length > 0 ? { agents } : {}),
             ...(sections.length > 0 ? { sections } : {}),
             ...(translations.length > 0 ? { translations } : {}),

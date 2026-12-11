@@ -38,7 +38,7 @@ http:
           value: lrclib
           type: query
           disabled: true
-          description: Optional provider override (lrclib, qqmusic, kugou, applemusic, spotify, deezer, musixmatch, betterlyrics, paxsenix, lyricsplus, kpoe, simpmusic)
+          description: Optional provider override (lrcred, lrclib, qqmusic, kugou, applemusic, spotify, deezer, musixmatch, betterlyrics, paxsenix, lyricsplus, kpoe, simpmusic)
         - name: videoId
           value: ''
           type: query
@@ -59,6 +59,6 @@ docs: |
 
     ## Response
     - `data.lyrics`: `{ format, sync_level, content }` for text formats or `{ format: 'structured', sync_level, lines }` for structured JSON
-    - `data.meta`: `provider`, `upstream_source`, `provider_id`, track metadata (`title`, `artist`, `album`, `duration_ms`, `isrc`), `language`, `is_rtl`, `instrumental`, `songwriters`, `copyright`, `licence`, `agents`, `sections`, `translations`
+    - `data.meta`: `provider`, `upstream_source`, `provider_id`, track metadata (`title`, `artist`, `album`, `duration_ms`, `isrc`), `language`, `is_rtl`, `instrumental`, `songwriters`, `copyright`, `license`, `agents`, `sections`, `translations`
     - Explicit `?provider=` errors: `501` if unconfigured, `400` if `videoId` is required (`simpmusic`) but missing, `404` if format is unsupported or not found
     - Upstream failures return `502`, and timeouts return `504`, when no provider can fulfill the request.

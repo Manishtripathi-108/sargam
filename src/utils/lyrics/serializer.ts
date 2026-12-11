@@ -52,7 +52,7 @@ export function buildNormalizedLyrics(params: {
             ? { songwriters: params.metadata.songwriters }
             : {}),
         ...(params.metadata?.copyright ? { copyright: params.metadata.copyright } : {}),
-        ...(params.metadata?.licence ? { licence: params.metadata.licence } : {}),
+        ...(params.metadata?.license ? { license: params.metadata.license } : {}),
         ...(params.metadata?.agents && params.metadata.agents.length > 0 ? { agents: params.metadata.agents } : {}),
         ...(params.metadata?.sections && params.metadata.sections.length > 0
             ? { sections: params.metadata.sections }
@@ -221,7 +221,7 @@ function buildCompactMeta(doc: NormalizedLyricsDocument, includeStructuralMeta: 
         instrumental: base.instrumental,
         ...(base.songwriters && base.songwriters.length > 0 ? { songwriters: base.songwriters } : {}),
         ...(base.copyright ? { copyright: base.copyright } : {}),
-        ...(base.licence ? { licence: base.licence } : {}),
+        ...(base.license ? { license: base.license } : {}),
     };
 
     return compact;

@@ -13,8 +13,8 @@ import type {
 } from '../../../types/lyrics';
 import {
     buildNormalizedLyrics,
-    durationFromSeconds,
     buildSearchQueries,
+    durationFromSeconds,
     markInstrumentalGaps,
     parsePlainLyrics,
     scoreTrackMatch,
@@ -51,7 +51,7 @@ const GET_LYRICS_QUERY = `query GetLyrics($trackId: String!) {
         milliseconds
         duration
       }
-      licence
+      license
       copyright
       writers
     }
@@ -220,7 +220,7 @@ export const deezerProvider: LyricsProvider = {
                 ...(matched.isrc ? { isrc: matched.isrc } : {}),
                 ...(songwriters.length > 0 ? { songwriters } : {}),
                 ...(lyricsData.copyright ? { copyright: lyricsData.copyright } : {}),
-                ...(lyricsData.licence ? { licence: lyricsData.licence } : {}),
+                ...(lyricsData.license ? { license: lyricsData.license } : {}),
             };
 
             if (lyricsData.synchronizedWordByWordLines && lyricsData.synchronizedWordByWordLines.length > 0) {

@@ -10,6 +10,7 @@ export interface AppleMusicSongAttributes {
     durationInMillis?: number;
     isrc?: string;
     hasLyrics?: boolean;
+    hasTimeSyncedLyrics?: boolean;
     songwriterNames?: string[];
     composerName?: string;
 }
@@ -39,4 +40,14 @@ export interface AppleMusicLyricsResponse {
             ttmlLocalizations?: string;
         };
     }>;
+}
+
+/** Response envelope from `GET /v1/me/account?meta=subscription`. */
+export interface AppleMusicAccountResponse {
+    meta?: {
+        subscription?: {
+            active?: boolean;
+            storefront?: string;
+        };
+    };
 }

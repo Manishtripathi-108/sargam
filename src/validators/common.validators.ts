@@ -310,6 +310,7 @@ const lyricsDurationMs = z.preprocess((value) => {
 
 /** Supported external lyrics provider identifiers. */
 export const lyricsProviderEnum = z.enum([
+    'lrcred',
     'lrclib',
     'qqmusic',
     'kugou',

@@ -3,6 +3,12 @@
  * lyrics providers. Secret keys, cookies, and tokens remain in `.env`.
  */
 const LYRICS_ROUTES = {
+    LRCRED: {
+        BASE: 'https://lrc.red',
+        TTML_PATH: '/s/{isrc}.ttml',
+        SONG_JSON_PATH: '/s/{isrc}.song.json',
+    },
+
     LRCLIB: {
         BASE: 'https://lrclib.net/api',
         GET: '/get',
@@ -11,12 +17,16 @@ const LYRICS_ROUTES = {
 
     KUGOU: {
         BASE: 'https://lyrics.kugou.com',
+        MIRROR_BASE: 'https://krcs.kugou.com',
+        // Plain HTTP is intentional: msearchcdn's HTTPS endpoint presents a mismatching shared CDN cert.
+        SONG_SEARCH: 'http://msearchcdn.kugou.com/api/v3/search/song',
         SEARCH: '/search',
         DOWNLOAD: '/download',
     },
 
     QQMUSIC: {
         MUSICU: 'https://u.y.qq.com/cgi-bin/musicu.fcg',
+        MUSICS: 'https://u.y.qq.com/cgi-bin/musics.fcg',
         SMARTBOX: 'https://c.y.qq.com/splcloud/fcgi-bin/smartbox_new.fcg',
         ORIGIN: 'https://y.qq.com',
         REFERER: 'https://y.qq.com/',
@@ -26,6 +36,8 @@ const LYRICS_ROUTES = {
         BASE: 'https://amp-api.music.apple.com/v1',
         WEB_ORIGIN: 'https://music.apple.com',
         WEB_HOME: 'https://music.apple.com/',
+        WEB_BROWSE: 'https://music.apple.com/{storefront}/browse',
+        ME_ACCOUNT: '/me/account',
         CATALOG_SEARCH: '/catalog/{storefront}/search',
         CATALOG_SONGS: '/catalog/{storefront}/songs',
         SYLLABLE_LYRICS: '/catalog/{storefront}/songs/{id}/syllable-lyrics',
@@ -64,7 +76,7 @@ const LYRICS_ROUTES = {
     },
 
     BETTER_LYRICS: {
-        GET_LYRICS: 'https://lyrics-api.boidu.dev/getLyrics',
+        GET_LYRICS: 'https://api.betterlyrics.org/getLyrics',
     },
 
     PAXSENIX: {

@@ -24,6 +24,25 @@ export interface KugouSearchResponse {
     candidates?: KugouSearchCandidate[];
 }
 
+/** Track entry returned by KuGou mobile song search (`/api/v3/search/song`). */
+export interface KugouSongInfo {
+    hash?: string;
+    songname?: string;
+    singername?: string;
+    album_name?: string;
+    /** Track duration in seconds. */
+    duration?: number;
+}
+
+/** Response envelope from KuGou mobile song search (`/api/v3/search/song`). */
+export interface KugouSongSearchResponse {
+    status?: number;
+    errcode?: number;
+    data?: {
+        info?: KugouSongInfo[];
+    };
+}
+
 /** Response envelope from `lyrics.kugou.com/download`. */
 export interface KugouDownloadResponse {
     status?: number;

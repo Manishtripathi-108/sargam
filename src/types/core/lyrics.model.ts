@@ -11,6 +11,7 @@ export type LyricsProviderTier = 'direct' | 'credential' | 'fallback';
 
 /** External lyrics provider identifier supported by `/api/lyrics`. */
 export type LyricsProviderId =
+    | 'lrcred'
     | 'lrclib'
     | 'qqmusic'
     | 'kugou'
@@ -110,7 +111,7 @@ export interface LyricsMetadata {
     instrumental: boolean;
     songwriters?: string[];
     copyright?: string;
-    licence?: string;
+    license?: string;
     agents?: LyricsAgent[];
     sections?: LyricsSection[];
     translations?: LyricsTranslationTrack[];

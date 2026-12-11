@@ -11,7 +11,7 @@ docs: |
     Standalone `/api/lyrics` endpoints resolving lyrics from track metadata (`title`, `artist`, `album`, `duration`, `isrc`) without requiring internal catalog song IDs (separate from `GET /api/songs/:id/lyrics`).
 
     ## Provider Tiers
-    - **Direct (Keyless):** `lrclib`, `qqmusic`, `kugou`
+    - **Direct (Keyless):** `lrcred`, `lrclib`, `qqmusic`, `kugou`
     - **Credential-Gated Direct:** `applemusic`, `spotify`, `deezer`, `musixmatch`
     - **Secondary Fallbacks (Env-Configured):** `betterlyrics`, `paxsenix`, `lyricsplus`, `kpoe`, `simpmusic`
 

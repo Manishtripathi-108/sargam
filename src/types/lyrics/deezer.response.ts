@@ -47,7 +47,7 @@ export interface DeezerGraphQLLyricsResponse {
                 text?: string;
                 writers?: string;
                 copyright?: string;
-                licence?: string;
+                license?: string;
                 synchronizedWordByWordLines?: Array<{
                     start: number;
                     end: number;

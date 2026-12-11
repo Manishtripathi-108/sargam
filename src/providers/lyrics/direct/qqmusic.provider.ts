@@ -13,9 +13,14 @@ import LYRICS_ROUTES from '../lyrics.routes';
 import type { LyricsProvider, LyricsQuery, LyricsSearchQuery } from '../lyrics.types';
 import { processQQMusicLyricPayload, signQQPayload } from './qqmusic.crypto';
 import { parseQQMusicLyrics } from './qqmusic.parser';
+import { isAxiosError, isCancel } from 'axios';
 import crypto from 'node:crypto';
 
 /* ------------------------------- Constants -------------------------------- */
+
+const DEFAULT_QIMEI36 = '8888888888888888';
+const DEFAULT_UID = '3931641530';
+const MUSICU_ENDPOINTS = [LYRICS_ROUTES.QQMUSIC.MUSICU, LYRICS_ROUTES.QQMUSIC.MUSICS] as const;
 
 const webClient = createLyricsClient();
 // The signed RPC body names the Android client. Its headers must describe the same client.
@@ -55,7 +60,11 @@ async function callMusicu<T>(moduleName: string, method: string, param: Record<s
             chid: '10003505',
             tmeAppID: 'qqmusic',
             tmeLoginType: '2',
-            ...(env.QQ_QIMEI36 ? { QIMEI36: env.QQ_QIMEI36 } : {}),
+            uid: DEFAULT_UID,
+            format: 'json',
+            inCharset: 'utf-8',
+            outCharset: 'utf-8',
+            QIMEI36: env.QQ_QIMEI36 ?? DEFAULT_QIMEI36,
             traceid: `10002_${guid}_${Math.floor(Date.now() / 1_000)}`,
             OpenUDID: guid,
             udid: guid,
@@ -67,14 +76,29 @@ async function callMusicu<T>(moduleName: string, method: string, param: Record<s
         req_0: { module: moduleName, method, param },
     });
 
-    // Sign and transmit the same serialized bytes. Axios receives a string, so the RPC client supplies its JSON media type.
-    const res = await rpcClient.post<QQMusicRpcEnvelope<T>>(LYRICS_ROUTES.QQMUSIC.MUSICU, body, {
-        params: { sign: signQQPayload(body) },
-        headers: getRequestHeaders(),
-        signal,
-    });
+    const params = { sign: signQQPayload(body) };
+    const headers = getRequestHeaders();
 
-    return res.data?.req_0?.data ?? null;
+    for (let i = 0; i < MUSICU_ENDPOINTS.length; i++) {
+        if (signal?.aborted) break;
+        try {
+            // Sign and transmit the same serialized bytes. Axios receives a string, so the RPC client supplies its JSON media type.
+            const res = await rpcClient.post<QQMusicRpcEnvelope<T>>(MUSICU_ENDPOINTS[i], body, {
+                params,
+                headers,
+                signal,
+            });
+            const data = res.data?.req_0?.data ?? null;
+            if (data !== null || i === MUSICU_ENDPOINTS.length - 1) return data;
+        } catch (error) {
+            if (signal?.aborted || isCancel(error) || i === MUSICU_ENDPOINTS.length - 1) {
+                throw error;
+            }
+            if (!isAxiosError(error)) throw error;
+        }
+    }
+
+    return null;
 }
 
 async function searchMobile(query: string, signal: AbortSignal): Promise<QQMusicSongItem[]> {
@@ -93,7 +117,10 @@ async function searchMobile(query: string, signal: AbortSignal): Promise<QQMusic
         signal
     );
     const songs = mobileData?.body?.item_song;
-    return Array.isArray(songs) ? songs : [];
+    if (Array.isArray(songs) && songs.length > 0) return songs;
+
+    const fallbackSongs = mobileData?.body?.song?.list;
+    return Array.isArray(fallbackSongs) ? fallbackSongs : [];
 }
 
 async function searchSmartbox(query: string, signal: AbortSignal): Promise<QQMusicSongItem[]> {
