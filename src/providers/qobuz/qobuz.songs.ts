@@ -1,3 +1,4 @@
+import { env } from '../../config/env';
 import type { SongLyrics, StreamItem, StreamQuality } from '../../types/core/song.model';
 import type { QobuzFileUrlResponse, QobuzQuality, QobuzStreamResponse, QobuzTrack } from '../../types/qobuz';
 import { AppError, assertData } from '../../utils/error.utils';
@@ -104,8 +105,8 @@ export async function getPreviewUrl(
 }> {
     // ? Qobuz returns a 30s preview URL for any non-empty secret string; no user auth is required.
     const timestamp = Math.floor(Date.now() / 1000);
-    const dummySecret = 'preview';
-    const rawSignature = `trackgetFileUrlformat_id${quality}intentstreamtrack_id${trackId}${timestamp}${dummySecret}`;
+    const previewSecret = env.QOBUZ_PREVIEW_SECRET ?? 'preview';
+    const rawSignature = `trackgetFileUrlformat_id${quality}intentstreamtrack_id${trackId}${timestamp}${previewSecret}`;
     const requestSig = crypto.createHash('md5').update(rawSignature).digest('hex');
 
     const res = await qobuzClient.get<QobuzFileUrlResponse>(QOBUZ_ROUTES.TRACK.FILE_URL, {

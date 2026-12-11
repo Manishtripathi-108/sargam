@@ -1,146 +1,131 @@
+import { isUtf8 } from 'node:buffer';
 import { loadEnvFile } from 'node:process';
 import { z } from 'zod';
 
-// * Load .env eagerly before schema validation without overriding runtime-injected env vars.
+// Runtime-injected variables take precedence over the local file.
 try {
     loadEnvFile();
-} catch {
-    // Expected in container/CI deployments where env vars are injected directly.
+} catch (error) {
+    if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) throw error;
 }
 
-/* -------------------------------- Helpers --------------------------------- */
+/* ----------------------------- Field Schemas ------------------------------ */
 
-const emptyToUndefined = <T extends z.ZodType>(schema: T) =>
+const blankAsUnset = <T extends z.ZodType>(schema: T) =>
     z.preprocess((value) => (typeof value === 'string' && value.trim() === '' ? undefined : value), schema);
 
-const optionalString = emptyToUndefined(z.string().trim().min(1).optional());
+// Preserve credentials exactly as supplied by the environment or dotenv parser.
+const credential = z.preprocess((value) => (value === '' ? undefined : value), z.string().optional());
 
-/**
- * Decodes a UTF-8 or base64-encoded symmetric key of an exact byte length.
- * Throws when the value does not match `expectedBytes` in either encoding.
- */
-export function decodeEncryptionKey(rawValue: string, expectedBytes: number): Buffer {
-    const trimmed = rawValue.trim();
-    if (trimmed) {
-        const utf8Key = Buffer.from(trimmed, 'utf8');
-        if (utf8Key.length === expectedBytes) {
-            return utf8Key;
-        }
+function base64Key(expectedBytes?: number) {
+    return z
+        .string()
+        .startsWith('base64:', 'Expected a key in base64:<payload> format')
+        .transform((value, ctx) => {
+            const payload = value.slice('base64:'.length);
+            const bytes = Buffer.from(payload, 'base64');
 
-        if (/^[A-Za-z0-9+/=]+$/.test(trimmed)) {
-            const base64Key = Buffer.from(trimmed, 'base64');
-            if (base64Key.length === expectedBytes) {
-                return base64Key;
+            // Node accepts missing padding and ignores some characters. Require canonical Base64.
+            if (!bytes.length || bytes.toString('base64') !== payload) {
+                ctx.addIssue({ code: 'custom', message: 'Expected a non-empty, padded Base64 payload' });
+                return z.NEVER;
             }
-        }
-    }
+            if (expectedBytes !== undefined && bytes.length !== expectedBytes) {
+                ctx.addIssue({ code: 'custom', message: `Expected a ${expectedBytes}-byte key` });
+                return z.NEVER;
+            }
 
-    throw new Error(`Invalid encryption key: expected ${expectedBytes}-byte UTF-8 or base64 key`);
+            return bytes;
+        });
 }
 
-const isValidEncryptionKey = (rawValue: string, expectedBytes: number): boolean => {
-    try {
-        decodeEncryptionKey(rawValue, expectedBytes);
-        return true;
-    } catch {
-        return false;
-    }
-};
+const qobuzSigningSecret = blankAsUnset(
+    base64Key()
+        .refine((bytes) => isUtf8(bytes), 'Expected a UTF-8 signing secret')
+        .transform((bytes) => bytes.toString('utf8'))
+        .optional()
+);
 
-const encryptionKeySchema = (envName: string, expectedBytes: number) =>
+const qqSignIndexes = blankAsUnset(
     z
-        .string({ error: `${envName} is required` })
+        .string()
         .trim()
-        .min(1, `${envName} is required`)
-        .refine((val) => isValidEncryptionKey(val, expectedBytes), {
-            message: `${envName} must be a valid ${expectedBytes}-byte UTF-8 or base64 key`,
-        });
+        .transform((value) => (value.startsWith('[') && value.endsWith(']') ? value.slice(1, -1).trim() : value))
+        .pipe(z.string().regex(/^\d+(?:\s*,\s*\d+)*$/, 'Expected comma-separated non-negative integers'))
+        .transform((value) => value.split(',').map(Number))
+        .pipe(z.array(z.int().nonnegative()))
+        .readonly()
+        .optional()
+);
 
-/* --------------------------------- Schema --------------------------------- */
+const musixmatchSigningSecret = blankAsUnset(
+    z
+        .union([base64Key(), z.string().trim().toLowerCase().pipe(z.literal('auto'))], {
+            error: 'Expected a key in base64:<payload> format or "auto"',
+        })
+        .optional()
+);
+
+/* --------------------------- Environment Schema --------------------------- */
 
 export const envSchema = z.object({
     /* ---------------------------------- App ----------------------------------- */
-    NODE_ENV: emptyToUndefined(z.enum(['development', 'production', 'test']).default('development')),
-    LOG_LEVEL: emptyToUndefined(z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional()),
-
-    PORT: emptyToUndefined(z.coerce.number().int().min(1).max(65535).default(3000)),
-    APP_NAME: emptyToUndefined(z.string().trim().min(1).default('sargam')),
-    APP_URL: emptyToUndefined(z.url().default('http://localhost:3000')),
-
+    NODE_ENV: blankAsUnset(z.enum(['development', 'production', 'test']).default('development')),
+    LOG_LEVEL: blankAsUnset(z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']).optional()),
+    PORT: blankAsUnset(z.coerce.number().int().min(1).max(65535).default(3000)),
+    APP_NAME: blankAsUnset(z.string().trim().min(1).default('sargam')),
+    APP_URL: blankAsUnset(z.url().default('http://localhost:3000')),
     CLIENT_URLS: z.string().trim().min(1, 'CLIENT_URLS is required'),
+    HTTP_TIMEOUT_MS: blankAsUnset(z.coerce.number().int().min(1000).max(120_000).default(10_000)),
 
-    /* ------------------------------ HTTP Client ------------------------------- */
-    HTTP_TIMEOUT_MS: emptyToUndefined(z.coerce.number().int().min(1000).max(120_000).default(10_000)),
+    /* -------------------------- Streaming Providers --------------------------- */
+    GAANA_DECRYPTION_KEY: base64Key(16),
+    SAAVN_DECRYPTION_KEY: base64Key(8),
 
-    /* --------------------------------- Gaana ---------------------------------- */
-    GAANA_DECRYPTION_KEY: encryptionKeySchema('GAANA_DECRYPTION_KEY', 16),
+    QOBUZ_APP_ID: credential,
+    QOBUZ_APP_SECRET: qobuzSigningSecret,
+    QOBUZ_PREVIEW_SECRET: qobuzSigningSecret,
+    QOBUZ_EMAIL: credential,
+    QOBUZ_PASSWORD: credential,
+    QOBUZ_USER_AUTH_TOKEN: credential,
+    QOBUZ_USER_ID: credential,
 
-    /* -------------------------------- JioSaavn -------------------------------- */
-    SAAVN_DECRYPTION_KEY: encryptionKeySchema('SAAVN_DECRYPTION_KEY', 8),
+    TIDAL_CLIENT_ID: credential,
+    TIDAL_CLIENT_SECRET: credential,
+    TIDAL_COUNTRY_CODE: blankAsUnset(z.string().trim().length(2).toUpperCase().default('US')),
 
-    /* --------------------------------- Qobuz ---------------------------------- */
-    QOBUZ_APP_ID: z.string().trim().min(1, 'QOBUZ_APP_ID is required'),
-    QOBUZ_APP_SECRET: optionalString,
-    QOBUZ_EMAIL: optionalString,
-    QOBUZ_PASSWORD: optionalString,
-    QOBUZ_USER_AUTH_TOKEN: optionalString,
-    QOBUZ_USER_ID: optionalString,
+    /* ---------------------------- Lyrics Providers ---------------------------- */
+    KUGOU_KRC_KEY: blankAsUnset(base64Key(16).optional()),
 
-    /* --------------------------------- Tidal ---------------------------------- */
-    TIDAL_CLIENT_ID: optionalString,
-    TIDAL_CLIENT_SECRET: optionalString,
-    TIDAL_COUNTRY_CODE: emptyToUndefined(
-        z
-            .string()
-            .trim()
-            .length(2)
-            .transform((val) => val.toUpperCase())
-            .default('US')
-    ),
+    QQ_3DES_KEY: blankAsUnset(base64Key(24).optional()),
+    QQ_SIGN_XOR_BYTES: blankAsUnset(base64Key(20).optional()),
+    QQ_SIGN_PART1_INDEXES: qqSignIndexes,
+    QQ_SIGN_PART2_INDEXES: qqSignIndexes,
+    QQ_QIMEI36: credential,
+    QQ_COOKIE: credential,
 
-    /* --------------------------------- Lyrics --------------------------------- */
-    // * `HTTP_TIMEOUT_MS` also bounds the complete lyrics lookup or search across providers.
-    LRCLIB_BASE_URL: optionalString,
-    QQ_COOKIE: optionalString,
+    APPLE_MUSIC_AUTH_TOKEN: credential,
+    APPLE_MUSIC_DEV_TOKEN: credential,
+    APPLE_MUSIC_ANDROID_AUTH_TOKEN: credential,
+    APPLE_MUSIC_ANDROID_DSID: credential,
+    APPLE_MUSIC_STOREFRONT: blankAsUnset(z.string().trim().length(2).toLowerCase().optional()),
 
-    APPLE_MUSIC_AUTH_TOKEN: optionalString,
-    APPLE_MUSIC_DEV_TOKEN: optionalString,
-    APPLE_MUSIC_ANDROID_AUTH_TOKEN: optionalString,
-    APPLE_MUSIC_ANDROID_DSID: optionalString,
-    APPLE_MUSIC_STOREFRONT: emptyToUndefined(
-        z
-            .string()
-            .trim()
-            .length(2)
-            .transform((val) => val.toLowerCase())
-            .optional()
-    ),
+    SPOTIFY_COOKIE: credential,
+    SPOTIFY_CLIENT_ID: credential,
+    SPOTIFY_CLIENT_SECRET: credential,
 
-    SPOTIFY_COOKIE: optionalString,
-    SPOTIFY_CLIENT_ID: optionalString,
-    SPOTIFY_CLIENT_SECRET: optionalString,
-    SPOTIFY_SECRETS_URL: optionalString,
+    DEEZER_ARL: credential,
+    DEEZER_REFRESH_TOKEN: credential,
 
-    DEEZER_ARL: optionalString,
-    DEEZER_REFRESH_TOKEN: optionalString,
-
-    MUSIXMATCH_BASE_URL: optionalString,
-    MUSIXMATCH_SECRET: optionalString,
-
-    BETTER_LYRICS_BASE_URL: optionalString,
-    PAXSENIX_BASE_URL: optionalString,
-    LYRICS_PLUS_MIRRORS: optionalString,
-    KPOE_MIRRORS: optionalString,
-    SIMPMUSIC_LYRICS_BASE_URL: optionalString,
+    MUSIXMATCH_APP_ID: credential,
+    MUSIXMATCH_SECRET: musixmatchSigningSecret,
 });
 
+/** Startup configuration with decoded provider keys and validated runtime settings. */
 export type Env = z.infer<typeof envSchema>;
-
-/* -------------------------------- Parsing --------------------------------- */
 
 export function parseEnv(rawEnv: Record<string, string | undefined> = process.env): Env {
     const parsed = envSchema.safeParse(rawEnv);
-
     if (!parsed.success) {
         const formatted = parsed.error.issues
             .map((issue) => `  - ${issue.path.join('.') || 'root'}: ${issue.message}`)
@@ -153,8 +138,5 @@ export function parseEnv(rawEnv: Record<string, string | undefined> = process.en
     return parsed.data;
 }
 
-export const env: Env = parseEnv();
-
-/* ----------------------------- Derived Flags ------------------------------ */
-
+export const env = parseEnv();
 export const isDev = env.NODE_ENV === 'development';

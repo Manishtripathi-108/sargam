@@ -48,7 +48,7 @@ docs: |
     Returns `Paginated<PlaylistBase>` associated with or featuring the artist. Validated with `listQuery`. Tidal returns `501`.
 
     ### Path Parameters
-    - `:id` *(required)* — Provider artist ID or seokey.
+    - `:id` *(required)* - Provider artist ID or seokey.
 
     ### Query Parameters
     - `limit`: Items per page (`1`–`100`, integer). Server defaults to `10`.

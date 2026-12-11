@@ -1,16 +1,14 @@
-import { decodeEncryptionKey, env } from '../config/env';
+import { env } from '../config/env';
 import type { SongAudio } from '../types/core/song.model';
 import type { Provider } from '../validators/common.validators';
 import { AppError } from './error.utils';
 import { upgradeToHttps } from './url.utils';
 import crypto from 'node:crypto';
 
-// ! Keys are eagerly validated at import/build time in `src/config/env.ts`.
-const GAANA_KEY = decodeEncryptionKey(env.GAANA_DECRYPTION_KEY, 16);
-const SAAVN_KEY = decodeEncryptionKey(env.SAAVN_DECRYPTION_KEY, 8);
+const { GAANA_DECRYPTION_KEY, SAAVN_DECRYPTION_KEY } = env;
 // * 3DES-ECB with three identical 8-byte keys is mathematically equivalent to single DES-ECB
 // * while remaining natively supported in OpenSSL 3.0+ without legacy crypto flags.
-const SAAVN_3DES_KEY = Buffer.concat([SAAVN_KEY, SAAVN_KEY, SAAVN_KEY]);
+const SAAVN_3DES_KEY = Buffer.concat([SAAVN_DECRYPTION_KEY, SAAVN_DECRYPTION_KEY, SAAVN_DECRYPTION_KEY]);
 
 type AudioQuality = readonly [string, string, string, string];
 
@@ -37,7 +35,7 @@ const decryptGaana = (encrypted: string): SongAudio => {
         const iv = Buffer.from(trimmed.slice(ivPosition, ivPosition + 16), 'utf8');
         const cipherText = Buffer.from(trimmed.slice(ivPosition + 16), 'base64');
 
-        const decipher = crypto.createDecipheriv('aes-128-cbc', GAANA_KEY, iv);
+        const decipher = crypto.createDecipheriv('aes-128-cbc', GAANA_DECRYPTION_KEY, iv);
         const baseUrl = (decipher.update(cipherText, undefined, 'utf8') + decipher.final('utf8'))
             .replace(/\0+$/, '')
             .trim();

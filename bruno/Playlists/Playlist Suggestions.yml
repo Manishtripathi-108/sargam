@@ -38,7 +38,7 @@ docs: |
     Returns `Paginated<PlaylistBase>` with recommended similar playlists.
 
     ### Path Parameters
-    - `:id` *(required)* — Seed playlist ID.
+    - `:id` *(required)* - Seed playlist ID.
 
     ### Query Parameters
     - `limit`: Items per page (`1`–`100`, integer). Server defaults to `10`.

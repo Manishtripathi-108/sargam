@@ -30,7 +30,7 @@ docs: |
     Fetches record label metadata and overview releases.
 
     ### Path Parameters
-    - `:id` *(required)* — Record label token or ID.
+    - `:id` *(required)* - Record label token or ID.
 
     ### Query Parameters
     - `provider`: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.

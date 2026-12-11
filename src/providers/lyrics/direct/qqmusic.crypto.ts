@@ -1,15 +1,6 @@
+import { env } from '../../../config/env';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
-
-/* ------------------------------- Constants -------------------------------- */
-
-const QQ_3DES_KEY = Buffer.from('!@#)(*$%123ZXC!@!@#)(NHL', 'utf8');
-const XOR_SCRAMBLE_BYTES = Buffer.from([
-    89, 39, 179, 150, 218, 82, 58, 252, 177, 52, 186, 123, 120, 64, 242, 133, 143, 161, 121, 179,
-]);
-
-const PART_1_INDEXES = [23, 14, 6, 36, 16, 7, 19] as const;
-const PART_2_INDEXES = [16, 1, 32, 12, 19, 27, 8, 5] as const;
 
 /* ---------------------------- Cryptographic Utils ------------------------- */
 
@@ -28,15 +19,30 @@ function escapeXmlAttr(value: string): string {
 /**
  * Generates QQ Music's `zzc...` request signature for `musicu.fcg` RPC payloads.
  */
-export function signQQPayload(payload: string): string {
-    const hashHex = crypto.createHash('sha1').update(payload, 'utf8').digest('hex').toUpperCase();
-    const part1 = pickHexChars(hashHex, PART_1_INDEXES);
-    const part2 = pickHexChars(hashHex, PART_2_INDEXES);
+export function signQQPayload(
+    payload: string,
+    overrides?: {
+        xorBytes?: Buffer | Uint8Array;
+        part1Indexes?: readonly number[];
+        part2Indexes?: readonly number[];
+    }
+): string {
+    const xorBytes = overrides?.xorBytes ?? env.QQ_SIGN_XOR_BYTES;
+    const part1Indexes = overrides?.part1Indexes ?? env.QQ_SIGN_PART1_INDEXES;
+    const part2Indexes = overrides?.part2Indexes ?? env.QQ_SIGN_PART2_INDEXES;
 
-    const scrambled = Buffer.allocUnsafe(XOR_SCRAMBLE_BYTES.length);
-    for (let i = 0; i < XOR_SCRAMBLE_BYTES.length; i++) {
+    if (!xorBytes || !part1Indexes || !part2Indexes) {
+        throw new Error('[QQMusic] Missing QQ_SIGN_* cryptographic configuration');
+    }
+
+    const hashHex = crypto.createHash('sha1').update(payload, 'utf8').digest('hex').toUpperCase();
+    const part1 = pickHexChars(hashHex, part1Indexes);
+    const part2 = pickHexChars(hashHex, part2Indexes);
+
+    const scrambled = Buffer.allocUnsafe(xorBytes.length);
+    for (let i = 0; i < xorBytes.length; i++) {
         const pair = Number.parseInt(hashHex.slice(i * 2, i * 2 + 2), 16) || 0;
-        scrambled[i] = XOR_SCRAMBLE_BYTES[i] ^ pair;
+        scrambled[i] = xorBytes[i] ^ pair;
     }
 
     const b64 = scrambled.toString('base64').replace(/[+/=]/g, '');
@@ -46,18 +52,23 @@ export function signQQPayload(payload: string): string {
 /**
  * Decrypts QQ Music hex-encoded TripleDES + zlib QRC lyrics into raw UTF-8 XML/LRC.
  */
-export function decryptQrc(hexString: string): string | null {
+export function decryptQrc(hexString: string, customKey?: Buffer | Uint8Array): string | null {
     if (!hexString || hexString.length % 2 !== 0 || !/^[0-9a-fA-F]+$/.test(hexString)) {
         return null;
     }
 
     try {
+        const key = customKey ?? env.QQ_3DES_KEY;
+        if (!key || key.length !== 24) {
+            return null;
+        }
+
         const cipherBytes = Buffer.from(hexString, 'hex');
         if (cipherBytes.length < 8 || cipherBytes.length % 8 !== 0) {
             return null;
         }
 
-        const decipher = crypto.createDecipheriv('des-ede3-ecb', QQ_3DES_KEY, null);
+        const decipher = crypto.createDecipheriv('des-ede3-ecb', key, null);
         decipher.setAutoPadding(false);
         const plainBytes = Buffer.concat([decipher.update(cipherBytes), decipher.final()]);
 

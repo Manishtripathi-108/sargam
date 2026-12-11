@@ -21,12 +21,19 @@ import {
     splitBackgroundVocals,
 } from '../../../utils/lyrics';
 import { createLyricsClient, firstPreferred } from '../lyrics.http';
+import LYRICS_ROUTES from '../lyrics.routes';
 import type { LyricsProvider, LyricsQuery, LyricsSearchQuery } from '../lyrics.types';
-import DEEZER_ROUTES from './deezer.routes';
 
 /* ------------------------------- Constants -------------------------------- */
 
-const client = createLyricsClient();
+const DEEZER_JWT_TTL_MS = 4 * 60 * 1_000;
+const DEEZER_JWT_BUFFER_MS = 30 * 1_000;
+
+let cachedJwt: { cookie: string; jwt: string; expiresAt: number } | null = null;
+
+const client = createLyricsClient({
+    headers: { Accept: 'application/json' },
+});
 
 const GET_LYRICS_QUERY = `query GetLyrics($trackId: String!) {
   track(trackId: $trackId) {
@@ -53,28 +60,57 @@ const GET_LYRICS_QUERY = `query GetLyrics($trackId: String!) {
 
 /* -------------------------------- Helpers --------------------------------- */
 
+function normalizeDeezerCookie(): string | null {
+    if (env.DEEZER_REFRESH_TOKEN) {
+        const raw = env.DEEZER_REFRESH_TOKEN.trim();
+        return raw.startsWith('refresh-token=') ? raw : `refresh-token=${raw}`;
+    }
+
+    if (env.DEEZER_ARL) {
+        const raw = env.DEEZER_ARL.trim();
+        return raw.startsWith('arl=') ? raw : `arl=${raw}`;
+    }
+
+    return null;
+}
+
+function getJwtExpiryMs(jwt: string): number {
+    try {
+        const [, payloadSeg] = jwt.split('.');
+        if (!payloadSeg) return Date.now() + DEEZER_JWT_TTL_MS;
+        const payload = JSON.parse(Buffer.from(payloadSeg, 'base64url').toString('utf8')) as { exp?: unknown };
+        if (typeof payload.exp === 'number' && Number.isFinite(payload.exp)) {
+            return payload.exp * 1_000;
+        }
+    } catch {
+        // Fallback to static TTL when JWT payload cannot be decoded.
+    }
+    return Date.now() + DEEZER_JWT_TTL_MS;
+}
+
 async function authenticateDeezer(signal?: AbortSignal): Promise<string | null> {
-    const cookie = env.DEEZER_REFRESH_TOKEN
-        ? `refresh-token=${env.DEEZER_REFRESH_TOKEN}`
-        : env.DEEZER_ARL
-          ? `arl=${env.DEEZER_ARL}`
-          : null;
+    const cookie = normalizeDeezerCookie();
     if (!cookie) return null;
 
+    if (cachedJwt && cachedJwt.cookie === cookie && cachedJwt.expiresAt > Date.now() + DEEZER_JWT_BUFFER_MS) {
+        return cachedJwt.jwt;
+    }
+
     try {
-        const res = await client.post<DeezerAuthResponse>(
-            DEEZER_ROUTES.AUTH_RENEW,
-            {},
-            {
-                headers: {
-                    Cookie: cookie,
-                    Referer: 'https://www.deezer.com/',
-                    Origin: 'https://www.deezer.com',
-                },
-                signal,
-            }
-        );
-        return res.data?.jwt || null;
+        const res = await client.post<DeezerAuthResponse>(LYRICS_ROUTES.DEEZER.AUTH_RENEW, '{}', {
+            headers: {
+                Cookie: cookie,
+                'Content-Type': 'application/json',
+                Referer: LYRICS_ROUTES.DEEZER.WEB_REFERER,
+                Origin: LYRICS_ROUTES.DEEZER.WEB_ORIGIN,
+            },
+            signal,
+        });
+        const jwt = res.data?.jwt;
+        if (!jwt) return null;
+
+        cachedJwt = { cookie, jwt, expiresAt: getJwtExpiryMs(jwt) };
+        return jwt;
     } catch {
         return null;
     }
@@ -82,7 +118,7 @@ async function authenticateDeezer(signal?: AbortSignal): Promise<string | null> 
 
 async function searchDeezerTracks(term: string, signal?: AbortSignal): Promise<DeezerSearchTrack[]> {
     try {
-        const res = await client.get<DeezerSearchResponse>(DEEZER_ROUTES.SEARCH, {
+        const res = await client.get<DeezerSearchResponse>(LYRICS_ROUTES.DEEZER.SEARCH, {
             params: { q: term, limit: 10 },
             signal,
         });
@@ -152,7 +188,7 @@ export const deezerProvider: LyricsProvider = {
 
         try {
             const res = await client.post<DeezerGraphQLLyricsResponse>(
-                DEEZER_ROUTES.GRAPHQL,
+                LYRICS_ROUTES.DEEZER.GRAPHQL,
                 {
                     operationName: 'GetLyrics',
                     variables: { trackId: String(matched.id) },

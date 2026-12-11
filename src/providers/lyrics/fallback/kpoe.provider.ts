@@ -1,13 +1,12 @@
-import { env } from '../../../config/env';
 import type { NormalizedLyricsDocument } from '../../../types/core/lyrics.model';
+import LYRICS_ROUTES from '../lyrics.routes';
 import type { LyricsProvider, LyricsQuery } from '../lyrics.types';
-import { fetchFromKpoeMirrors, parseMirrorList } from './kpoe.shared';
+import { fetchFromKpoeMirrors } from './kpoe.shared';
 
 /* -------------------------------- Provider -------------------------------- */
 
 /**
- * Secondary fallback KPoe v2 mirror adapter (`KPOE_MIRRORS`).
- * Skipped automatically whenever no mirror URLs are configured.
+ * Secondary fallback KPoe v2 mirror adapter (`LYRICS_ROUTES.KPOE.MIRRORS`).
  */
 export const kpoeProvider: LyricsProvider = {
     id: 'kpoe',
@@ -15,10 +14,9 @@ export const kpoeProvider: LyricsProvider = {
     tier: 'fallback',
     supportedFormats: ['plain', 'lrc', 'elrc', 'structured'],
 
-    isConfigured: () => parseMirrorList(env.KPOE_MIRRORS).length > 0,
+    isConfigured: () => LYRICS_ROUTES.KPOE.MIRRORS.length > 0,
 
     async getLyrics(query: LyricsQuery, signal?: AbortSignal): Promise<NormalizedLyricsDocument | null> {
-        const mirrors = parseMirrorList(env.KPOE_MIRRORS);
-        return fetchFromKpoeMirrors('kpoe', mirrors, query, signal);
+        return fetchFromKpoeMirrors('kpoe', LYRICS_ROUTES.KPOE.MIRRORS, query, signal);
     },
 };

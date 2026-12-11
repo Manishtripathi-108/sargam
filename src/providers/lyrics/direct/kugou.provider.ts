@@ -1,15 +1,16 @@
+import { env } from '../../../config/env';
 import type { LyricsSearchCandidate } from '../../../types/core/lyrics.model';
 import type { KugouDownloadResponse, KugouSearchCandidate, KugouSearchResponse } from '../../../types/lyrics';
 import { scoreTrackMatch, simplifyTrackName } from '../../../utils/lyrics';
 import { createLyricsClient, firstPreferred } from '../lyrics.http';
+import LYRICS_ROUTES from '../lyrics.routes';
 import type { LyricsProvider, LyricsQuery } from '../lyrics.types';
 import { decryptKrc, parseKrcDocument } from './kugou.parser';
-import KUGOU_ROUTES from './kugou.routes';
 
 /* ------------------------------- Constants -------------------------------- */
 
 const MAX_DURATION_DELTA_MS = 12_000;
-const client = createLyricsClient({ baseURL: KUGOU_ROUTES.BASE });
+const client = createLyricsClient({ baseURL: LYRICS_ROUTES.KUGOU.BASE });
 
 /* ----------------------------- Keyword Search ----------------------------- */
 
@@ -22,7 +23,7 @@ async function searchKeywords<T>(
 ): Promise<T | undefined> {
     const result = await firstPreferred(
         keywords.map((keyword) => async (requestSignal: AbortSignal) => {
-            const { data } = await client.get<KugouSearchResponse>(KUGOU_ROUTES.SEARCH, {
+            const { data } = await client.get<KugouSearchResponse>(LYRICS_ROUTES.KUGOU.SEARCH, {
                 params: { ver: 1, man: 'yes', client: 'mobi', keyword, duration: durationMs },
                 signal: requestSignal,
             });
@@ -95,9 +96,11 @@ export const kugouProvider: LyricsProvider = {
     name: 'Kugou',
     tier: 'direct',
     supportedFormats: ['plain', 'lrc', 'elrc', 'structured'],
-    isConfigured: () => true,
+    isConfigured: () => Boolean(env.KUGOU_KRC_KEY),
 
     async getLyrics(query, signal) {
+        if (!env.KUGOU_KRC_KEY) return null;
+
         const { title, artist, durationMs } = query;
         const simplified = simplifyTrackName(title);
         const keywords = [
@@ -108,7 +111,7 @@ export const kugouProvider: LyricsProvider = {
         if (!best) return null;
 
         const { candidate } = best;
-        const { data } = await client.get<KugouDownloadResponse>(KUGOU_ROUTES.DOWNLOAD, {
+        const { data } = await client.get<KugouDownloadResponse>(LYRICS_ROUTES.KUGOU.DOWNLOAD, {
             params: {
                 ver: 1,
                 client: 'pc',

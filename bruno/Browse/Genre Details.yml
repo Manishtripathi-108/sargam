@@ -38,7 +38,7 @@ docs: |
     Returns `GenreDetail` containing genre metadata plus curated playlists, songs, and/or albums for the genre.
 
     ### Path Parameters
-    - `:id` *(required)* — Provider genre/channel ID.
+    - `:id` *(required)* - Provider genre/channel ID.
 
     ### Query Parameters
     - `limit`: Items per page (`1`–`100`, integer). Server defaults to `10`.

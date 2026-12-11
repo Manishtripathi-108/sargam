@@ -1,4 +1,3 @@
-import { env } from '../../../config/env';
 import type {
     LyricBackgroundLine,
     LyricLine,
@@ -29,8 +28,8 @@ import {
     type TimedSyllablePiece,
 } from '../../../utils/lyrics';
 import { createLyricsClient } from '../lyrics.http';
+import LYRICS_ROUTES from '../lyrics.routes';
 import type { LyricsProvider, LyricsQuery, LyricsSearchQuery } from '../lyrics.types';
-import ITUNES_SEARCH_URL from './paxsenix.routes';
 
 /* ------------------------------- Constants -------------------------------- */
 
@@ -41,12 +40,13 @@ const client = createLyricsClient();
 /* -------------------------------- Helpers --------------------------------- */
 
 function getBaseUrl(): string | null {
-    return env.PAXSENIX_BASE_URL ? env.PAXSENIX_BASE_URL.replace(/\/$/, '') : null;
+    const raw = LYRICS_ROUTES.PAXSENIX.BASE;
+    return raw ? raw.replace(/\/$/, '') : null;
 }
 
 async function searchITunesCatalog(term: string, limit: number, signal?: AbortSignal): Promise<ITunesTrack[]> {
     try {
-        const res = await client.get<ITunesSearchResponse>(ITUNES_SEARCH_URL, {
+        const res = await client.get<ITunesSearchResponse>(LYRICS_ROUTES.PAXSENIX.ITUNES_SEARCH, {
             params: { term, entity: 'song', limit },
             signal,
         });
@@ -217,7 +217,7 @@ export const paxSenixProvider: LyricsProvider = {
         const appleId = String(bestTrack.trackId);
 
         try {
-            const res = await client.get<PaxSenixResponse>(`${baseUrl}/apple-music/lyrics`, {
+            const res = await client.get<PaxSenixResponse>(`${baseUrl}${LYRICS_ROUTES.PAXSENIX.APPLE_LYRICS}`, {
                 params: { id: appleId, ...(query.format === 'ttml' ? { ttml: true } : {}) },
                 signal,
             });

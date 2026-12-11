@@ -38,7 +38,7 @@ docs: |
     Creates/fetches an artist radio station mix and returns `Paginated<Song>`. Gaana and Qobuz return `501`.
 
     ### Path Parameters
-    - `:id` *(required)* — Seed artist ID.
+    - `:id` *(required)* - Seed artist ID.
 
     ### Query Parameters
     - `limit`: Items per page (`1`–`100`, integer). Server defaults to `10`.

@@ -1,3 +1,4 @@
+import { env } from '../../../config/env';
 import type { LyricLine, LyricsTranslationTrack, NormalizedLyricsDocument } from '../../../types/core/lyrics.model';
 import type { KugouLanguageHeader } from '../../../types/lyrics';
 import {
@@ -12,9 +13,6 @@ import zlib from 'node:zlib';
 /* ------------------------------- Constants -------------------------------- */
 
 const KRC_MAGIC = Buffer.from('krc1');
-const KRC_KEY = Buffer.from([
-    0x40, 0x47, 0x61, 0x77, 0x5e, 0x32, 0x74, 0x47, 0x51, 0x36, 0x31, 0x2d, 0xce, 0xd2, 0x6e, 0x69,
-]);
 
 const OFFSET_REGEX = /^\[offset:\s*([+-]?\d+)\s*\]$/i;
 const META_REGEX = /^\[([a-z]+):(.*)\]$/i;
@@ -28,8 +26,11 @@ const CREDIT_PREFIX_REGEX =
 /**
  * Decrypts and inflates a base64-encoded Kugou `.krc` lyrics payload into UTF-8 text.
  */
-export function decryptKrc(base64Content: string): string | null {
+export function decryptKrc(base64Content: string, customKey?: Buffer | Uint8Array): string | null {
     try {
+        const key = customKey ?? env.KUGOU_KRC_KEY;
+        if (!key || key.length === 0) return null;
+
         const raw = Buffer.from(base64Content, 'base64');
         if (raw.length <= KRC_MAGIC.length || !raw.subarray(0, 4).equals(KRC_MAGIC)) {
             return null;
@@ -38,7 +39,7 @@ export function decryptKrc(base64Content: string): string | null {
         const encrypted = raw.subarray(4);
         const xorBuf = Buffer.allocUnsafe(encrypted.length);
         for (let i = 0; i < encrypted.length; i++) {
-            xorBuf[i] = encrypted[i] ^ KRC_KEY[i % KRC_KEY.length];
+            xorBuf[i] = encrypted[i] ^ key[i % key.length];
         }
 
         return zlib.inflateSync(xorBuf).toString('utf8');

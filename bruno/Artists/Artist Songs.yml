@@ -46,7 +46,7 @@ docs: |
     Returns paginated `Paginated<Song>` for the artist. Supports `sortBy` (`popularity`, `alphabetical`, `latest`) and `sortOrder` (`asc`, `desc`). Note: Gaana throws `400` if `sortBy=alphabetical`.
 
     ### Path Parameters
-    - `:id` *(required)* — Provider artist ID or seokey.
+    - `:id` *(required)* - Provider artist ID or seokey.
 
     ### Query Parameters
     - `limit`: Items per page (`1`–`100`, integer). Server defaults to `10`.

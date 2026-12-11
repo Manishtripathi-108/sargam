@@ -9,10 +9,10 @@ import type {
 } from '../../../types/lyrics';
 import { buildSearchQueries, durationFromSeconds, scoreTrackMatch } from '../../../utils/lyrics';
 import { createLyricsClient, firstPreferred } from '../lyrics.http';
+import LYRICS_ROUTES from '../lyrics.routes';
 import type { LyricsProvider, LyricsQuery, LyricsSearchQuery } from '../lyrics.types';
 import { processQQMusicLyricPayload, signQQPayload } from './qqmusic.crypto';
 import { parseQQMusicLyrics } from './qqmusic.parser';
-import QQMUSIC_ROUTES from './qqmusic.routes';
 import crypto from 'node:crypto';
 
 /* ------------------------------- Constants -------------------------------- */
@@ -39,8 +39,8 @@ function createGuid(): string {
 
 function getRequestHeaders(): Record<string, string> {
     return {
-        Referer: QQMUSIC_ROUTES.REFERER,
-        Origin: QQMUSIC_ROUTES.ORIGIN,
+        Referer: LYRICS_ROUTES.QQMUSIC.REFERER,
+        Origin: LYRICS_ROUTES.QQMUSIC.ORIGIN,
         ...(env.QQ_COOKIE ? { Cookie: env.QQ_COOKIE } : {}),
     };
 }
@@ -55,7 +55,7 @@ async function callMusicu<T>(moduleName: string, method: string, param: Record<s
             chid: '10003505',
             tmeAppID: 'qqmusic',
             tmeLoginType: '2',
-            QIMEI36: 'e7d72b057a3f66bb0ded13ec10001121aa07',
+            ...(env.QQ_QIMEI36 ? { QIMEI36: env.QQ_QIMEI36 } : {}),
             traceid: `10002_${guid}_${Math.floor(Date.now() / 1_000)}`,
             OpenUDID: guid,
             udid: guid,
@@ -68,7 +68,7 @@ async function callMusicu<T>(moduleName: string, method: string, param: Record<s
     });
 
     // Sign and transmit the same serialized bytes. Axios receives a string, so the RPC client supplies its JSON media type.
-    const res = await rpcClient.post<QQMusicRpcEnvelope<T>>(QQMUSIC_ROUTES.MUSICU, body, {
+    const res = await rpcClient.post<QQMusicRpcEnvelope<T>>(LYRICS_ROUTES.QQMUSIC.MUSICU, body, {
         params: { sign: signQQPayload(body) },
         headers: getRequestHeaders(),
         signal,
@@ -97,7 +97,7 @@ async function searchMobile(query: string, signal: AbortSignal): Promise<QQMusic
 }
 
 async function searchSmartbox(query: string, signal: AbortSignal): Promise<QQMusicSongItem[]> {
-    const res = await webClient.get<QQMusicSmartboxResponse>(QQMUSIC_ROUTES.SMARTBOX, {
+    const res = await webClient.get<QQMusicSmartboxResponse>(LYRICS_ROUTES.QQMUSIC.SMARTBOX, {
         params: { key: query, format: 'json' },
         headers: getRequestHeaders(),
         signal,
@@ -205,8 +205,11 @@ async function fetchQrcContent(song: QQMusicSongItem, signal?: AbortSignal): Pro
 
 /* -------------------------------- Provider -------------------------------- */
 
+const hasQQCryptoConfig = (): boolean =>
+    Boolean(env.QQ_3DES_KEY && env.QQ_SIGN_XOR_BYTES && env.QQ_SIGN_PART1_INDEXES && env.QQ_SIGN_PART2_INDEXES);
+
 /**
- * Direct keyless QQ Music provider (`u.y.qq.com` / `c.y.qq.com`) supporting
+ * Direct QQ Music provider (`u.y.qq.com` / `c.y.qq.com`) supporting
  * TripleDES QRC decryption, word/syllable synchronization, and multi-singer annotations.
  */
 export const qqmusicProvider: LyricsProvider = {
@@ -215,9 +218,10 @@ export const qqmusicProvider: LyricsProvider = {
     tier: 'direct',
     supportedFormats: ['plain', 'lrc', 'elrc', 'structured'],
 
-    isConfigured: () => true,
+    isConfigured: hasQQCryptoConfig,
 
     async getLyrics(query: LyricsQuery, signal?: AbortSignal): Promise<NormalizedLyricsDocument | null> {
+        if (!hasQQCryptoConfig()) return null;
         const terms = buildSearchQueries(query.title, query.artist, query.album).slice(0, 2);
         const matched = await searchQQSongs(terms, (rows) => pickBestQQSong(rows, query), signal);
 
@@ -237,6 +241,7 @@ export const qqmusicProvider: LyricsProvider = {
     },
 
     async search(query: LyricsSearchQuery, signal?: AbortSignal): Promise<LyricsSearchCandidate[]> {
+        if (!hasQQCryptoConfig()) return [];
         const term = query.artist ? `${query.q} ${query.artist}` : query.q;
         const songs = (await searchQQSongs([term], (rows) => (rows.length ? rows : null), signal)) ?? [];
 

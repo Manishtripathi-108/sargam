@@ -30,7 +30,7 @@ docs: |
     Returns full `Playlist` details and initial track list.
 
     ### Path Parameters
-    - `:id` *(required)* — Provider playlist ID or seokey.
+    - `:id` *(required)* - Provider playlist ID or seokey.
 
     ### Query Parameters
     - `provider`: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.

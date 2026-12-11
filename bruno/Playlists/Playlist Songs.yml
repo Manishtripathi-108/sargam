@@ -39,7 +39,7 @@ docs: |
     Returns `Paginated<Song>` for tracks inside the playlist.
 
     ### Path Parameters
-    - `:id` *(required)* — Provider playlist ID or seokey.
+    - `:id` *(required)* - Provider playlist ID or seokey.
 
     ### Query Parameters
     - `limit`: Items per page (`1`–`100`, integer). Server defaults to `10`.

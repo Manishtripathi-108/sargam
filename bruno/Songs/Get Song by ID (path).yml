@@ -30,7 +30,7 @@ docs: |
     Fetches full `Song` metadata by provider track ID/seokey.
 
     ### Path Parameters
-    - `:id` *(required)* — Provider track ID or seokey (e.g., `3IoDK8qI` on Saavn).
+    - `:id` *(required)* - Provider track ID or seokey (e.g., `3IoDK8qI` on Saavn).
 
     ### Query Parameters
     - `provider`: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.

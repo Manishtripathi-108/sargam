@@ -7,6 +7,9 @@ node_modules/
 # Build output
 dist/
 
+# Local tests
+/src/tests/
+
 # Environment variables
 .env
 .vercel

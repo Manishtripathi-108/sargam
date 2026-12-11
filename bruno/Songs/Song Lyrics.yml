@@ -30,7 +30,7 @@ docs: |
     Returns `SongLyrics` (`lyrics`, `synced` / LRC lines when available, `copyright`). Qobuz and Tidal return `501`.
 
     ### Path Parameters
-    - `:id` *(required)* — Track ID or seokey.
+    - `:id` *(required)* - Track ID or seokey.
 
     ### Query Parameters
     - `provider`: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.

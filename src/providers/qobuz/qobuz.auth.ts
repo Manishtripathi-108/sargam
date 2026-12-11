@@ -66,10 +66,13 @@ export async function initFromEnv(): Promise<boolean> {
 }
 
 /**
- * Login with email and password. Password is hashed with MD5 as per Qobuz API.
+ * Login with email and password. Password is hashed with MD5 as per Qobuz API
+ * (also accepts pre-hashed `md5:<32-hex>` values).
  */
 export async function login(credentials: QobuzUserCredentials): Promise<QobuzLoginResponse> {
-    const passwordHash = crypto.createHash('md5').update(credentials.password).digest('hex');
+    const passwordHash = /^md5:[0-9a-fA-F]{32}$/i.test(credentials.password)
+        ? credentials.password.slice(4).toLowerCase()
+        : crypto.createHash('md5').update(credentials.password).digest('hex');
 
     const res = await qobuzClient.get<QobuzLoginResponse>(QOBUZ_ROUTES.USER.LOGIN, {
         params: {

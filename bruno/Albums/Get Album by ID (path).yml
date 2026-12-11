@@ -30,7 +30,7 @@ docs: |
     Returns full `Album` metadata and track list.
 
     ### Path Parameters
-    - `:id` *(required)* — Provider album ID or seokey.
+    - `:id` *(required)* - Provider album ID or seokey.
 
     ### Query Parameters
     - `provider`: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
