@@ -17,8 +17,8 @@ import {
     splitBackgroundVocals,
 } from '../../../utils/lyrics';
 import { createLyricsClient } from '../lyrics.http';
+import LYRICS_ROUTES from '../lyrics.routes';
 import type { LyricsProvider, LyricsQuery, LyricsSearchQuery } from '../lyrics.types';
-import LRCLIB_ROUTES from './lrclib.routes';
 
 /* ------------------------------- Constants -------------------------------- */
 
@@ -35,8 +35,7 @@ const client = createLyricsClient({
 /* -------------------------------- Helpers --------------------------------- */
 
 function getBaseUrl(): string {
-    const raw = (env.LRCLIB_BASE_URL ?? LRCLIB_ROUTES.BASE).trim().replace(/\/$/, '');
-    return raw.endsWith('/api') ? raw : `${raw}/api`;
+    return LYRICS_ROUTES.LRCLIB.BASE.replace(/\/$/, '');
 }
 
 function getRecordSyncLevels(record: LrcLibApiRecord): LyricsSyncLevel[] {
@@ -133,7 +132,7 @@ async function fetchExact(
     if (query.durationMs && query.durationMs > 0) params.duration = Math.round(query.durationMs / 1_000);
 
     try {
-        const res = await client.get<LrcLibApiRecord>(`${getBaseUrl()}${LRCLIB_ROUTES.GET}`, {
+        const res = await client.get<LrcLibApiRecord>(`${getBaseUrl()}${LYRICS_ROUTES.LRCLIB.GET}`, {
             params,
             signal,
         });
@@ -153,7 +152,7 @@ async function searchRaw(
     if (params.artistName) queryParams.artist_name = params.artistName;
 
     try {
-        const res = await client.get<LrcLibApiRecord[]>(`${getBaseUrl()}${LRCLIB_ROUTES.SEARCH}`, {
+        const res = await client.get<LrcLibApiRecord[]>(`${getBaseUrl()}${LYRICS_ROUTES.LRCLIB.SEARCH}`, {
             params: queryParams,
             signal,
         });

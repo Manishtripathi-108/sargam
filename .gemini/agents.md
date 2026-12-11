@@ -91,7 +91,7 @@ Request → Route → Service → Provider → External API
 ### 7. Module System
 
 - ESM only (`"type": "module"` in package.json, `"module": "ESNext"`, `"moduleResolution": "Bundler"` in tsconfig)
-- Extensionless relative imports in TypeScript source — bundled into a single ESM artifact by `tsdown` (`npm run build` -> `dist/server.js` via `tsdown.config.ts` for standalone Node; `vercel.json` `buildCommand` -> `dist/app.mjs` loaded by root `app.mjs` ahead of `src/app.ts` on Vercel)
+- Extensionless relative imports in TypeScript source - bundled into a single ESM artifact by `tsdown` (`npm run build` -> `dist/server.js` via `tsdown.config.ts` for standalone Node; `vercel.json` `buildCommand` -> `dist/app.mjs` loaded by root `app.mjs` ahead of `src/app.ts` on Vercel)
 - `src/app.ts` exposes `GET /` and exports `app` (`export default app;`), while `src/server.ts` starts `app.listen()` unconditionally for standalone Node (`npm run dev` / `npm start`)
 - **Never** use `require()` or CommonJS
 - **Never** append `.js` extensions to TypeScript imports
@@ -120,8 +120,8 @@ Request → Route → Service → Provider → External API
 
 ## Reference Material (`Music Api` Workspace Folder)
 
-- Use the **`Music Api`** folder from the workspace for better results when inspecting or extending provider integrations—it contains previously built provider projects with working upstream endpoints, headers, query shapes, payload quirks, and decryption/signing flows.
-- Because those reference projects are **not unified**, adapt every pattern to Sargam's layered architecture, unified core models (`src/types/core/`), Zod validation, and error handling—and verify upstream behavior live before shipping.
+- Use the **`Music Api`** folder from the workspace for better results when inspecting or extending provider integrations-it contains previously built provider projects with working upstream endpoints, headers, query shapes, payload quirks, and decryption/signing flows.
+- Because those reference projects are **not unified**, adapt every pattern to Sargam's layered architecture, unified core models (`src/types/core/`), Zod validation, and error handling-and verify upstream behavior live before shipping.
 
 ---
 
@@ -129,7 +129,7 @@ Request → Route → Service → Provider → External API
 
 ### 1. Core Philosophy: The "One-Year Return" Rule
 
-Write comments assuming another developer—or your future self—is returning to the file a year later. Keep code clean, scannable, and high-signal.
+Write comments assuming another developer-or your future self-is returning to the file a year later. Keep code clean, scannable, and high-signal.
 
 - **Prioritize signal over noise:** Never add redundant comments that merely restate what the code does (e.g., `// increment counter`, `// register plugins`).
 - **Explain the _why_, not the _what_:** Reserve inline comments for non-obvious business logic, architectural invariants, ordering constraints, edge cases, performance trade-offs, and upstream API quirks.
@@ -137,7 +137,7 @@ Write comments assuming another developer—or your future self—is returning t
 
 ### 2. JSDoc Standards for Types & Interfaces
 
-Apply JSDoc (`/** ... */`) strategically—not on every trivial alias, but consistently across **core domain types** (`src/types/core/`), **shared interfaces** (`src/providers/provider.types.ts`), **API/env contracts** (`src/validators/common.validators.ts`, `src/config/env.ts`), and **complex utility types** (`src/types/helper.types.ts`):
+Apply JSDoc (`/** ... */`) strategically-not on every trivial alias, but consistently across **core domain types** (`src/types/core/`), **shared interfaces** (`src/providers/provider.types.ts`), **API/env contracts** (`src/validators/common.validators.ts`, `src/config/env.ts`), and **complex utility types** (`src/types/helper.types.ts`):
 
 - **Convey purpose and domain context:** Explain _what_ the type represents, _why_ it exists, and _where/how_ it is used.
 - **Document non-obvious properties:** Add brief inline JSDoc comments on fields whose units (e.g., `_ms`, Hz, kbps), format, nullability behavior, or business constraint is not self-evident from the name.
@@ -203,21 +203,31 @@ Use 80-character block-comment banners to separate logical sections or feature b
 
 ## Environment Variables
 
-Validated eagerly at import/build time in `src/config/env.ts`:
+Validated eagerly at startup in `src/config/env.ts`. Signing and decryption keys use `base64:<payload>` with canonical padding. Auth credentials and cookies are literal strings.
 
-| Variable               | Purpose                                                |
-| ---------------------- | ------------------------------------------------------ |
-| `NODE_ENV`             | Runtime mode (`development`, `production`, `test`)     |
-| `PORT`                 | Server port (default `3000`)                           |
-| `LOG_LEVEL`            | Pino log level override (`debug` in dev, `info` prod)  |
-| `CLIENT_URLS`          | CORS origins (comma-separated)                         |
-| `HTTP_TIMEOUT_MS`      | External HTTP timeout in ms (default `10000`)          |
-| `GAANA_DECRYPTION_KEY` | Gaana AES-128-CBC stream key (16-byte UTF-8 or base64) |
-| `SAAVN_DECRYPTION_KEY` | Saavn DES-ECB stream key (8-byte UTF-8 or base64)      |
-| `QOBUZ_APP_ID`         | Qobuz API app ID                                       |
-| `TIDAL_CLIENT_ID`      | Tidal OAuth client ID                                  |
-| `TIDAL_CLIENT_SECRET`  | Tidal OAuth client secret                              |
-| `TIDAL_COUNTRY_CODE`   | Tidal catalog country code (default `US`)              |
+| Variable                | Purpose                                                         |
+| ----------------------- | --------------------------------------------------------------- |
+| `NODE_ENV`              | Runtime mode (`development`, `production`, `test`)              |
+| `PORT`                  | Server port (default `3000`)                                    |
+| `LOG_LEVEL`             | Pino log level override (`debug` in dev, `info` prod)           |
+| `CLIENT_URLS`           | CORS origins (comma-separated)                                  |
+| `HTTP_TIMEOUT_MS`       | External HTTP timeout in ms (default `10000`)                   |
+| `GAANA_DECRYPTION_KEY`  | Gaana AES-128-CBC stream key (16 bytes)                         |
+| `SAAVN_DECRYPTION_KEY`  | Saavn DES-ECB stream key (8 bytes)                              |
+| `QOBUZ_APP_ID`          | Optional Qobuz API app ID (auto-extracted from bundle if unset) |
+| `QOBUZ_APP_SECRET`      | Optional Qobuz bundle secret (auto-extracted if unset)          |
+| `QOBUZ_PREVIEW_SECRET`  | Optional Qobuz preview signature secret (default `preview`)     |
+| `TIDAL_CLIENT_ID`       | Tidal OAuth client ID                                           |
+| `TIDAL_CLIENT_SECRET`   | Tidal OAuth client secret                                       |
+| `TIDAL_COUNTRY_CODE`    | Tidal catalog country code (default `US`)                       |
+| `KUGOU_KRC_KEY`         | Kugou KRC XOR key (16 bytes)                                    |
+| `QQ_3DES_KEY`           | QQ QRC 24-byte 3DES-ECB key                                     |
+| `QQ_SIGN_XOR_BYTES`     | QQ `zzc` 20-byte scramble mask                                  |
+| `QQ_SIGN_PART1_INDEXES` | QQ `zzc` part-1 SHA-1 hex indexes                               |
+| `QQ_SIGN_PART2_INDEXES` | QQ `zzc` part-2 SHA-1 hex indexes                               |
+| `QQ_QIMEI36`            | QQ `musicu.fcg` QIMEI36 device identifier                       |
+| `MUSIXMATCH_APP_ID`     | Musixmatch `app_id` (default `community-app-v1.0`)              |
+| `MUSIXMATCH_SECRET`     | Musixmatch HMAC-SHA256 secret (or `auto` for bundle extraction) |
 
 ---
 

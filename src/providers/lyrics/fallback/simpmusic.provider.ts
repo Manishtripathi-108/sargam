@@ -1,4 +1,3 @@
-import { env } from '../../../config/env';
 import type { NormalizedLyricsDocument } from '../../../types/core/lyrics.model';
 import type { SimpMusicApiResponse, SimpMusicEntry } from '../../../types/lyrics';
 import {
@@ -10,6 +9,7 @@ import {
     splitBackgroundVocals,
 } from '../../../utils/lyrics';
 import { createLyricsClient } from '../lyrics.http';
+import LYRICS_ROUTES from '../lyrics.routes';
 import type { LyricsProvider, LyricsQuery } from '../lyrics.types';
 
 /* ------------------------------- Constants -------------------------------- */
@@ -24,13 +24,14 @@ const client = createLyricsClient({
 /* -------------------------------- Helpers --------------------------------- */
 
 function getBaseUrl(): string | null {
-    return env.SIMPMUSIC_LYRICS_BASE_URL ? env.SIMPMUSIC_LYRICS_BASE_URL.replace(/\/$/, '') : null;
+    const raw = LYRICS_ROUTES.SIMPMUSIC.BASE;
+    return raw ? raw.replace(/\/$/, '') : null;
 }
 
 /* -------------------------------- Provider -------------------------------- */
 
 /**
- * Secondary fallback SimpMusic database adapter (`SIMPMUSIC_LYRICS_BASE_URL`)
+ * Secondary fallback SimpMusic database adapter (`LYRICS_ROUTES.SIMPMUSIC.BASE`)
  * keyed strictly by optional YouTube `videoId`. Skipped automatically when unset.
  */
 export const simpMusicProvider: LyricsProvider = {

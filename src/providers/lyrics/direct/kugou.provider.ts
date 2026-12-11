@@ -1,10 +1,11 @@
+import { env } from '../../../config/env';
 import type { LyricsSearchCandidate, NormalizedLyricsDocument } from '../../../types/core/lyrics.model';
 import type { KugouDownloadResponse, KugouSearchCandidate, KugouSearchResponse } from '../../../types/lyrics';
 import { buildSearchQueries, scoreTrackMatch, simplifyTrackName } from '../../../utils/lyrics';
 import { createLyricsClient } from '../lyrics.http';
+import LYRICS_ROUTES from '../lyrics.routes';
 import type { LyricsProvider, LyricsQuery, LyricsSearchQuery } from '../lyrics.types';
 import { decryptKrc, parseKrcDocument } from './kugou.parser';
-import KUGOU_ROUTES from './kugou.routes';
 
 /* ------------------------------- Constants -------------------------------- */
 
@@ -50,7 +51,7 @@ async function searchKugouCandidates(
         };
         if (durationMs && durationMs > 0) params.duration = Math.round(durationMs);
 
-        const res = await client.get<KugouSearchResponse>(KUGOU_ROUTES.SEARCH, { params, signal });
+        const res = await client.get<KugouSearchResponse>(LYRICS_ROUTES.KUGOU.SEARCH, { params, signal });
         return Array.isArray(res.data?.candidates) ? res.data.candidates : [];
     } catch {
         return [];
@@ -105,9 +106,10 @@ export const kugouProvider: LyricsProvider = {
     tier: 'direct',
     supportedFormats: ['plain', 'lrc', 'elrc', 'structured'],
 
-    isConfigured: () => true,
+    isConfigured: () => Boolean(env.KUGOU_KRC_KEY),
 
     async getLyrics(query: LyricsQuery, signal?: AbortSignal): Promise<NormalizedLyricsDocument | null> {
+        if (!env.KUGOU_KRC_KEY) return null;
         const queries = buildKugouKeywords(query.title, query.artist, query.album);
         const pool: KugouSearchCandidate[] = [];
 
@@ -124,7 +126,7 @@ export const kugouProvider: LyricsProvider = {
         if (!best) return null;
 
         try {
-            const res = await client.get<KugouDownloadResponse>(KUGOU_ROUTES.DOWNLOAD, {
+            const res = await client.get<KugouDownloadResponse>(LYRICS_ROUTES.KUGOU.DOWNLOAD, {
                 params: {
                     ver: 1,
                     client: 'pc',

@@ -42,7 +42,7 @@ docs: |
     Returns paginated `Paginated<Song>` of tracks sharing the same primary artist (`by=artist`, default) or starring actor (`by=actor`, Saavn-only).
 
     ### Path Parameters
-    - `:id` *(required)* — Seed track ID or seokey.
+    - `:id` *(required)* - Seed track ID or seokey.
 
     ### Query Parameters
     - `by`: Related songs strategy (`artist` or `actor`; `actor` is Saavn-only). Defaults to `artist`.

@@ -38,7 +38,7 @@ docs: |
     Returns recommended/similar albums (`Paginated<Omit<Album, "songs">>`) for the specified album.
 
     ### Path Parameters
-    - `:id` *(required)* — Seed album ID or seokey.
+    - `:id` *(required)* - Seed album ID or seokey.
 
     ### Query Parameters
     - `limit`: Items per page (`1`–`100`, integer). Server defaults to `10`.

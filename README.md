@@ -5,6 +5,7 @@ Stateless music streaming aggregation API built with Fastify 5, TypeScript, and 
 ### Local development
 
 - Copy environment variables from `.env.example` to `.env` and fill in required keys.
+- Store signing and decryption keys as `base64:<payload>` using standard Base64 with padding where needed. When migrating a legacy value, decode it to its original bytes first, then encode those bytes as Base64. For Qobuz signing secrets, encode the UTF-8 bytes of the signing text. Keep auth credentials and cookies literal. Musixmatch also supports `MUSIXMATCH_SECRET=auto`.
 - Install dependencies: `npm install`
 - Start dev server with hot reload: `npm run dev`
 - Type check: `npm run typecheck`
@@ -27,8 +28,8 @@ Vercel uses its native Fastify preset (`vercel.json` with `"framework": "fastify
 - **Standalone Node**: [src/app.ts](src/app.ts) exposes `GET /` and exports `app`, while [src/server.ts](src/server.ts) runs `app.listen()` for `npm run dev` / `npm start` (`npm run build` via [tsdown.config.ts](tsdown.config.ts)).
 - **Node version**: Use Node 22.18+ on the 22.x line, 24.11+ on the 24.x line, or 26+. The minimum versions match the build toolchain.
 - **Environment variables**: `src/config/env.ts` validates configuration eagerly at startup, so set these in Vercel Project Settings (**Runtime** environment) before deploying:
-    - **Required**: `CLIENT_URLS`, `GAANA_DECRYPTION_KEY`, `SAAVN_DECRYPTION_KEY`, `QOBUZ_APP_ID`
-    - **Optional provider/runtime**: `QOBUZ_APP_SECRET` (used to sign native stream requests), `QOBUZ_USER_AUTH_TOKEN`, `QOBUZ_USER_ID`, `QOBUZ_EMAIL`, `QOBUZ_PASSWORD`, `TIDAL_CLIENT_ID`, `TIDAL_CLIENT_SECRET`, `TIDAL_COUNTRY_CODE`, `LOG_LEVEL`, `HTTP_TIMEOUT_MS`
+    - **Required**: `CLIENT_URLS`, `GAANA_DECRYPTION_KEY`, `SAAVN_DECRYPTION_KEY`
+    - **Optional provider/runtime**: `QOBUZ_APP_ID`, `QOBUZ_APP_SECRET`, `QOBUZ_PREVIEW_SECRET`, `QOBUZ_USER_AUTH_TOKEN`, `QOBUZ_USER_ID`, `QOBUZ_EMAIL`, `QOBUZ_PASSWORD`, `TIDAL_CLIENT_ID`, `TIDAL_CLIENT_SECRET`, `TIDAL_COUNTRY_CODE`, `KUGOU_KRC_KEY`, `QQ_3DES_KEY`, `QQ_SIGN_XOR_BYTES`, `QQ_SIGN_PART1_INDEXES`, `QQ_SIGN_PART2_INDEXES`, `QQ_QIMEI36`, `QQ_COOKIE`, `MUSIXMATCH_APP_ID`, `MUSIXMATCH_SECRET`, `LOG_LEVEL`, `HTTP_TIMEOUT_MS` (lyrics provider URLs live in `src/providers/lyrics/lyrics.routes.ts`)
 
 ### Notes
 

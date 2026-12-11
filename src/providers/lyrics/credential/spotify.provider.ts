@@ -24,14 +24,20 @@ import {
     type TimedSyllablePiece,
 } from '../../../utils/lyrics';
 import { createLyricsClient } from '../lyrics.http';
+import LYRICS_ROUTES from '../lyrics.routes';
 import type { LyricsProvider, LyricsQuery, LyricsSearchQuery } from '../lyrics.types';
-import SPOTIFY_ROUTES from './spotify.routes';
 import crypto from 'node:crypto';
 
 /* ------------------------------- Constants -------------------------------- */
 
 const SPOTIFY_WEB_UA =
     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36';
+const SECRETS_CACHE_TTL_MS = 60 * 60 * 1_000;
+const TOKEN_REFRESH_BUFFER_MS = 60 * 1_000;
+
+let cachedSecrets: { url: string; dict: Record<number, number[]>; expiresAt: number } | null = null;
+let cachedWebToken: { cookie: string; token: string; expiresAt: number } | null = null;
+let cachedCatalogToken: { creds: string; token: string; expiresAt: number } | null = null;
 
 const client = createLyricsClient({
     browserHeaders: false,
@@ -54,6 +60,37 @@ function parseMsValue(raw: number | string | undefined): number | null {
     return null;
 }
 
+export function parseSpotifySecretsPayload(payload: unknown): Record<number, number[]> {
+    const parsed: Record<number, number[]> = {};
+
+    if (Array.isArray(payload)) {
+        for (const item of payload) {
+            if (!item || typeof item !== 'object') continue;
+            const entry = item as { version?: unknown; secret?: unknown };
+            const version = typeof entry.version === 'number' ? entry.version : Number(entry.version);
+            if (!Number.isFinite(version)) continue;
+
+            if (Array.isArray(entry.secret) && entry.secret.every((n) => typeof n === 'number')) {
+                parsed[version] = entry.secret;
+            } else if (typeof entry.secret === 'string' && entry.secret.length > 0) {
+                parsed[version] = [...entry.secret].map((ch) => ch.charCodeAt(0));
+            }
+        }
+        return parsed;
+    }
+
+    if (payload && typeof payload === 'object') {
+        for (const [k, v] of Object.entries(payload as Record<string, unknown>)) {
+            const version = Number.parseInt(k, 10);
+            if (Number.isFinite(version) && Array.isArray(v) && v.every((n) => typeof n === 'number')) {
+                parsed[version] = v;
+            }
+        }
+    }
+
+    return parsed;
+}
+
 function generateTotp(cipherBytes: number[], unixSeconds: number): string {
     const transformed = Buffer.from(cipherBytes.map((e, idx) => String(e ^ ((idx % 33) + 9))).join(''), 'utf8');
     const counter = BigInt(Math.floor(unixSeconds / 30));
@@ -67,22 +104,29 @@ function generateTotp(cipherBytes: number[], unixSeconds: number): string {
 }
 
 async function resolveTotpParams(signal?: AbortSignal): Promise<Record<string, string> | null> {
-    if (!env.SPOTIFY_SECRETS_URL) return null;
+    const secretsUrl = LYRICS_ROUTES.SPOTIFY.SECRETS_DICT;
+    if (!secretsUrl) return null;
 
     try {
-        const secretsRes = await client.get<Record<string, number[]>>(env.SPOTIFY_SECRETS_URL, { signal });
-        const dict = secretsRes.data;
-        if (!dict || typeof dict !== 'object') return null;
+        let dict: Record<number, number[]>;
+        if (cachedSecrets && cachedSecrets.url === secretsUrl && cachedSecrets.expiresAt > Date.now()) {
+            dict = cachedSecrets.dict;
+        } else {
+            const secretsRes = await client.get<unknown>(secretsUrl, { signal });
+            dict = parseSpotifySecretsPayload(secretsRes.data);
+            if (Object.keys(dict).length === 0) return null;
+            cachedSecrets = { url: secretsUrl, dict, expiresAt: Date.now() + SECRETS_CACHE_TTL_MS };
+        }
 
         const maxVer = Object.keys(dict)
             .map((k) => Number.parseInt(k, 10))
             .filter((n) => Number.isFinite(n))
             .sort((a, b) => b - a)[0];
-        if (!maxVer || !Array.isArray(dict[String(maxVer)])) return null;
+        if (!maxVer || !Array.isArray(dict[maxVer])) return null;
 
         let serverSec = Math.floor(Date.now() / 1_000);
         try {
-            const stRes = await client.get<SpotifyServerTimeResponse>(SPOTIFY_ROUTES.SERVER_TIME, { signal });
+            const stRes = await client.get<SpotifyServerTimeResponse>(LYRICS_ROUTES.SPOTIFY.SERVER_TIME, { signal });
             if (typeof stRes.data?.serverTime === 'number' && stRes.data.serverTime > 0) {
                 serverSec = Math.floor(stRes.data.serverTime);
             }
@@ -90,7 +134,7 @@ async function resolveTotpParams(signal?: AbortSignal): Promise<Record<string, s
             // Fall back to system clock when server-time fails.
         }
 
-        const totp = generateTotp(dict[String(maxVer)], serverSec);
+        const totp = generateTotp(dict[maxVer], serverSec);
         return { totp, totpServer: totp, totpVer: String(maxVer) };
     } catch {
         return null;
@@ -98,12 +142,20 @@ async function resolveTotpParams(signal?: AbortSignal): Promise<Record<string, s
 }
 
 async function fetchWebAccessToken(cookieHeader: string, signal?: AbortSignal): Promise<string | null> {
+    if (
+        cachedWebToken &&
+        cachedWebToken.cookie === cookieHeader &&
+        cachedWebToken.expiresAt > Date.now() + TOKEN_REFRESH_BUFFER_MS
+    ) {
+        return cachedWebToken.token;
+    }
+
     const totpParams = await resolveTotpParams(signal);
 
     for (const reason of ['transport', 'init'] as const) {
         if (signal?.aborted) return null;
         try {
-            const res = await client.get<SpotifyWebTokenResponse>(SPOTIFY_ROUTES.WEB_TOKEN, {
+            const res = await client.get<SpotifyWebTokenResponse>(LYRICS_ROUTES.SPOTIFY.WEB_TOKEN, {
                 params: {
                     reason,
                     productType: 'web-player',
@@ -113,11 +165,18 @@ async function fetchWebAccessToken(cookieHeader: string, signal?: AbortSignal): 
                     Cookie: cookieHeader,
                     'User-Agent': SPOTIFY_WEB_UA,
                     'app-platform': 'WebPlayer',
-                    Referer: SPOTIFY_ROUTES.OPEN_HOME,
+                    Referer: LYRICS_ROUTES.SPOTIFY.OPEN_HOME,
                 },
                 signal,
             });
-            if (res.data?.accessToken) return res.data.accessToken;
+            if (res.data?.accessToken) {
+                const expiresAt =
+                    typeof res.data.accessTokenExpirationTimestampMs === 'number'
+                        ? res.data.accessTokenExpirationTimestampMs
+                        : Date.now() + 15 * 60 * 1_000;
+                cachedWebToken = { cookie: cookieHeader, token: res.data.accessToken, expiresAt };
+                return res.data.accessToken;
+            }
         } catch {
             // Retry with alternate `reason=init` parameter.
         }
@@ -129,10 +188,19 @@ async function fetchWebAccessToken(cookieHeader: string, signal?: AbortSignal): 
 async function fetchCatalogToken(webToken: string, signal?: AbortSignal): Promise<string> {
     if (!env.SPOTIFY_CLIENT_ID || !env.SPOTIFY_CLIENT_SECRET) return webToken;
 
+    const creds = `${env.SPOTIFY_CLIENT_ID}:${env.SPOTIFY_CLIENT_SECRET}`;
+    if (
+        cachedCatalogToken &&
+        cachedCatalogToken.creds === creds &&
+        cachedCatalogToken.expiresAt > Date.now() + TOKEN_REFRESH_BUFFER_MS
+    ) {
+        return cachedCatalogToken.token;
+    }
+
     try {
-        const basic = Buffer.from(`${env.SPOTIFY_CLIENT_ID}:${env.SPOTIFY_CLIENT_SECRET}`).toString('base64');
+        const basic = Buffer.from(creds).toString('base64');
         const res = await client.post<SpotifyApiTokenResponse>(
-            SPOTIFY_ROUTES.AUTH_TOKEN,
+            LYRICS_ROUTES.SPOTIFY.AUTH_TOKEN,
             'grant_type=client_credentials',
             {
                 headers: {
@@ -142,7 +210,12 @@ async function fetchCatalogToken(webToken: string, signal?: AbortSignal): Promis
                 signal,
             }
         );
-        return res.data?.access_token || webToken;
+        if (res.data?.access_token) {
+            const expiresInMs = typeof res.data.expires_in === 'number' ? res.data.expires_in * 1_000 : 3_600 * 1_000;
+            cachedCatalogToken = { creds, token: res.data.access_token, expiresAt: Date.now() + expiresInMs };
+            return res.data.access_token;
+        }
+        return webToken;
     } catch {
         return webToken;
     }
@@ -154,7 +227,7 @@ async function searchSpotifyTracks(
     signal?: AbortSignal
 ): Promise<SpotifyTrackItem[]> {
     try {
-        const res = await client.get<SpotifySearchResponse>(SPOTIFY_ROUTES.API_SEARCH, {
+        const res = await client.get<SpotifySearchResponse>(LYRICS_ROUTES.SPOTIFY.API_SEARCH, {
             params: { q: term, type: 'track', limit: 10 },
             headers: {
                 Authorization: `Bearer ${bearerToken}`,
@@ -277,7 +350,7 @@ export const spotifyProvider: LyricsProvider = {
 
         try {
             const res = await client.get<SpotifyColorLyricsResponse>(
-                `${SPOTIFY_ROUTES.COLOR_LYRICS}/${encodeURIComponent(matched.id)}`,
+                `${LYRICS_ROUTES.SPOTIFY.COLOR_LYRICS}/${encodeURIComponent(matched.id)}`,
                 {
                     params: { format: 'json', vocalRemoval: false, market: 'from_token' },
                     headers: {

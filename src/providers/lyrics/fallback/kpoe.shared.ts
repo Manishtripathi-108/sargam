@@ -17,6 +17,7 @@ import {
     type TimedSyllablePiece,
 } from '../../../utils/lyrics';
 import { createLyricsClient } from '../lyrics.http';
+import LYRICS_ROUTES from '../lyrics.routes';
 import type { LyricsQuery } from '../lyrics.types';
 
 /* ------------------------------- Constants -------------------------------- */
@@ -29,14 +30,6 @@ const client = createLyricsClient({
 });
 
 /* -------------------------------- Helpers --------------------------------- */
-
-export function parseMirrorList(raw: string | undefined): string[] {
-    if (!raw) return [];
-    return raw
-        .split(',')
-        .map((m) => m.trim().replace(/\/$/, ''))
-        .filter(Boolean);
-}
 
 function parseKpoeResponse(
     provider: LyricsProviderId,
@@ -186,7 +179,10 @@ export async function fetchFromKpoeMirrors(
     try {
         return await Promise.any(
             hosts.map(async (host) => {
-                const res = await client.get<KpoeResponse>(`${host}/v2/lyrics/get`, {
+                const base = host.replace(/\/$/, '');
+                const path =
+                    provider === 'lyricsplus' ? LYRICS_ROUTES.LYRICS_PLUS.GET_PATH : LYRICS_ROUTES.KPOE.GET_PATH;
+                const res = await client.get<KpoeResponse>(`${base}${path}`, {
                     params,
                     signal: raceController.signal,
                 });

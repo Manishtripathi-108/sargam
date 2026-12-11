@@ -38,7 +38,7 @@ docs: |
     Returns paginated albums released under the label.
 
     ### Path Parameters
-    - `:id` *(required)* — Record label token or ID.
+    - `:id` *(required)* - Record label token or ID.
 
     ### Query Parameters
     - `limit`: Items per page (`1`–`100`, integer). Server defaults to `10`.

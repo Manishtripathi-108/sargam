@@ -39,7 +39,7 @@ docs: |
     Returns `Paginated<Artist>` containing similar artists.
 
     ### Path Parameters
-    - `:id` *(required)* — Seed artist ID or seokey.
+    - `:id` *(required)* - Seed artist ID or seokey.
 
     ### Query Parameters
     - `limit`: Items per page (`1`–`100`, integer). Server defaults to `10`.

@@ -1,8 +1,8 @@
-import { env } from '../../../config/env';
 import type { NormalizedLyricsDocument } from '../../../types/core/lyrics.model';
 import type { BetterLyricsApiResponse } from '../../../types/lyrics';
 import { normalizeTtmlResponse } from '../../../utils/lyrics';
 import { createLyricsClient } from '../lyrics.http';
+import LYRICS_ROUTES from '../lyrics.routes';
 import type { LyricsProvider, LyricsQuery } from '../lyrics.types';
 
 /* ------------------------------- Client ----------------------------------- */
@@ -15,8 +15,7 @@ const client = createLyricsClient({
 /* -------------------------------- Provider -------------------------------- */
 
 /**
- * Secondary fallback BetterLyrics proxy (`BETTER_LYRICS_BASE_URL`) serving Apple TTML.
- * Skipped automatically whenever `BETTER_LYRICS_BASE_URL` is not configured.
+ * Secondary fallback BetterLyrics proxy (`LYRICS_ROUTES.BETTER_LYRICS`) serving Apple TTML.
  */
 export const betterLyricsProvider: LyricsProvider = {
     id: 'betterlyrics',
@@ -24,10 +23,10 @@ export const betterLyricsProvider: LyricsProvider = {
     tier: 'fallback',
     supportedFormats: ['plain', 'lrc', 'elrc', 'ttml', 'structured'],
 
-    isConfigured: () => Boolean(env.BETTER_LYRICS_BASE_URL),
+    isConfigured: () => Boolean(LYRICS_ROUTES.BETTER_LYRICS.GET_LYRICS),
 
     async getLyrics(query: LyricsQuery, signal?: AbortSignal): Promise<NormalizedLyricsDocument | null> {
-        const endpoint = env.BETTER_LYRICS_BASE_URL;
+        const endpoint = LYRICS_ROUTES.BETTER_LYRICS.GET_LYRICS;
         if (!endpoint) return null;
 
         const durationSec = query.durationMs && query.durationMs > 0 ? Math.round(query.durationMs / 1_000) : undefined;

@@ -38,7 +38,7 @@ docs: |
     Returns `Paginated<Song | SongBase>` for tracks belonging to the album.
 
     ### Path Parameters
-    - `:id` *(required)* — Provider album ID or seokey.
+    - `:id` *(required)* - Provider album ID or seokey.
 
     ### Query Parameters
     - `limit`: Items per page (`1`–`100`, integer). Server defaults to `10`.

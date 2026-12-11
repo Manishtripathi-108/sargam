@@ -38,7 +38,7 @@ docs: |
     Creates/queries a featured radio station and returns `Paginated<Song>` bounded by `limit` (`1`–`100`, default `10`).
 
     ### Path Parameters
-    - `:id` *(required)* — Featured station ID or station name.
+    - `:id` *(required)* - Featured station ID or station name.
 
     ### Query Parameters
     - `language`: Content language filter (e.g., `hindi`, `english`, `punjabi`), where supported by the provider.

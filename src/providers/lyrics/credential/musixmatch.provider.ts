@@ -20,48 +20,131 @@ import {
     splitBackgroundVocals,
 } from '../../../utils/lyrics';
 import { createLyricsClient } from '../lyrics.http';
+import LYRICS_ROUTES from '../lyrics.routes';
 import type { LyricsProvider, LyricsQuery, LyricsSearchQuery } from '../lyrics.types';
-import MUSIXMATCH_ROUTES from './musixmatch.routes';
 import { createHmac } from 'node:crypto';
 
 /* ------------------------------- Constants -------------------------------- */
 
 const MAX_DURATION_DELTA_MS = 12_000;
+const SESSION_TOKEN_TTL_MS = 15 * 60 * 1_000;
+const AUTO_SECRET_TTL_MS = 6 * 60 * 60 * 1_000;
+const MXM_WEB_UA =
+    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+const MXM_CHUNK_REGEX = /src="([^"]+\.js[^"]*)"/g;
+const MXM_SECRET_EXPR_REGEX = /from\(\s*"([^"]+)"\s*\.split\(\s*""\s*\)\.reverse\(\)\.join\(\s*""\s*\)/;
+
+let cachedAutoSecret: { key: Buffer; expiresAt: number } | null = null;
+let cachedSession: { cacheKey: string; token: string; expiresAt: number } | null = null;
 
 const client = createLyricsClient({
     browserHeaders: false,
-    headers: { Accept: 'application/json' },
+    headers: {
+        Accept: 'application/json',
+        'User-Agent': MXM_WEB_UA,
+        Origin: LYRICS_ROUTES.MUSIXMATCH.WEB_ORIGIN,
+        Referer: `${LYRICS_ROUTES.MUSIXMATCH.WEB_ORIGIN}/`,
+        Cookie: 'mxm_bab=AB',
+    },
 });
 
 /* -------------------------------- Helpers --------------------------------- */
 
 function getBaseUrl(): string {
-    return (env.MUSIXMATCH_BASE_URL ?? MUSIXMATCH_ROUTES.BASE).replace(/\/$/, '');
+    return LYRICS_ROUTES.MUSIXMATCH.BASE.replace(/\/$/, '');
 }
 
-function buildSignedUrl(path: string, params: Record<string, string>): string {
+function getAppId(): string {
+    return env.MUSIXMATCH_APP_ID ?? LYRICS_ROUTES.MUSIXMATCH.APP_ID;
+}
+
+export function decodeMusixmatchReversedSecret(encodedReversed: string): string | null {
+    try {
+        const reversed = encodedReversed.split('').reverse().join('');
+        const decoded = Buffer.from(reversed, 'base64').toString('utf8').trim();
+        return decoded.length > 0 ? decoded : null;
+    } catch {
+        return null;
+    }
+}
+
+async function resolveSigningKey(signal?: AbortSignal): Promise<Buffer | null> {
+    const secret = env.MUSIXMATCH_SECRET;
+    if (secret !== 'auto') return secret ?? null;
+
+    if (cachedAutoSecret && cachedAutoSecret.expiresAt > Date.now()) {
+        return cachedAutoSecret.key;
+    }
+
+    try {
+        const pageRes = await client.get<string>(LYRICS_ROUTES.MUSIXMATCH.SEARCH_PAGE, {
+            responseType: 'text',
+            signal,
+        });
+        if (typeof pageRes.data !== 'string') return null;
+
+        const chunkUrls = Array.from(pageRes.data.matchAll(MXM_CHUNK_REGEX), (m) => m[1]).filter(
+            (u) => u.includes('/chunks/') || u.includes('_app-')
+        );
+
+        for (const chunkUrl of chunkUrls) {
+            if (signal?.aborted) return null;
+            const resolvedUrl = chunkUrl.startsWith('http')
+                ? chunkUrl
+                : `${LYRICS_ROUTES.MUSIXMATCH.WEB_ORIGIN}${chunkUrl}`;
+            try {
+                const jsRes = await client.get<string>(resolvedUrl, { responseType: 'text', signal });
+                const exprMatch = typeof jsRes.data === 'string' ? jsRes.data.match(MXM_SECRET_EXPR_REGEX) : null;
+                if (!exprMatch?.[1]) continue;
+
+                const decoded = decodeMusixmatchReversedSecret(exprMatch[1]);
+                if (!decoded) continue;
+
+                const key = Buffer.from(decoded, 'utf8');
+                cachedAutoSecret = { key, expiresAt: Date.now() + AUTO_SECRET_TTL_MS };
+                return key;
+            } catch {
+                // Skip failing chunk and inspect next bundle asset.
+            }
+        }
+    } catch {
+        return null;
+    }
+
+    return null;
+}
+
+function buildSignedUrl(path: string, params: Record<string, string>, secretKey: Buffer): string {
     const query = new URLSearchParams(params);
     const rawUrl = `${getBaseUrl()}${path}?${query.toString()}`;
-    const secret = env.MUSIXMATCH_SECRET;
-    if (!secret) return rawUrl;
 
     const now = new Date();
     const utcDate = `${now.getUTCFullYear()}${String(now.getUTCMonth() + 1).padStart(2, '0')}${String(
         now.getUTCDate()
     ).padStart(2, '0')}`;
-    const digest = createHmac('sha256', secret).update(`${rawUrl}${utcDate}`).digest('base64');
+    const digest = createHmac('sha256', secretKey).update(`${rawUrl}${utcDate}`).digest('base64');
     return `${rawUrl}&signature=${encodeURIComponent(digest)}&signature_protocol=sha256`;
 }
 
-async function fetchSessionToken(signal?: AbortSignal): Promise<string | null> {
-    if (!env.MUSIXMATCH_SECRET) return null;
+async function fetchSessionToken(signal?: AbortSignal): Promise<{ token: string; secretKey: Buffer } | null> {
+    const secretKey = await resolveSigningKey(signal);
+    if (!secretKey || signal?.aborted) return null;
+
+    const cacheKey = `${getBaseUrl()}|${getAppId()}|${secretKey.toString('hex')}`;
+    if (cachedSession && cachedSession.cacheKey === cacheKey && cachedSession.expiresAt > Date.now()) {
+        return { token: cachedSession.token, secretKey };
+    }
 
     try {
         const res = await client.get<MusixmatchEnvelope<{ user_token?: string }>>(
-            buildSignedUrl(MUSIXMATCH_ROUTES.TOKEN_GET, { app_id: MUSIXMATCH_ROUTES.APP_ID }),
+            buildSignedUrl(LYRICS_ROUTES.MUSIXMATCH.TOKEN_GET, { app_id: getAppId() }, secretKey),
             { signal }
         );
-        return res.data?.message?.body?.user_token ?? null;
+        const token = res.data?.message?.body?.user_token;
+        if (!token || /^0+$/.test(token)) return null;
+
+        cachedSession = { cacheKey, token, expiresAt: Date.now() + SESSION_TOKEN_TTL_MS };
+        return { token, secretKey };
     } catch {
         return null;
     }
@@ -69,14 +152,23 @@ async function fetchSessionToken(signal?: AbortSignal): Promise<string | null> {
 
 async function signedGet<T>(
     path: string,
-    token: string,
+    session: { token: string; secretKey: Buffer },
     params: Record<string, string>,
     signal?: AbortSignal
 ): Promise<T | null> {
     try {
-        const url = buildSignedUrl(path, { ...params, app_id: MUSIXMATCH_ROUTES.APP_ID, usertoken: token });
+        const url = buildSignedUrl(
+            path,
+            { ...params, app_id: getAppId(), usertoken: session.token },
+            session.secretKey
+        );
         const res = await client.get<MusixmatchEnvelope<T>>(url, { signal });
-        return res.data?.message?.header?.status_code === 200 ? (res.data.message?.body ?? null) : null;
+        const statusCode = res.data?.message?.header?.status_code;
+        if (statusCode === 401 || statusCode === 403) {
+            cachedSession = null;
+            return null;
+        }
+        return statusCode === 200 ? (res.data.message?.body ?? null) : null;
     } catch {
         return null;
     }
@@ -148,8 +240,8 @@ function parseSubtitleBody(subtitleBody: string): LyricLine[] {
 /* -------------------------------- Provider -------------------------------- */
 
 /**
- * Direct Musixmatch web-client provider (`apic.musixmatch.com`) active only
- * when HMAC signing key `MUSIXMATCH_SECRET` is configured.
+ * Direct Musixmatch web-client provider (`www.musixmatch.com` / `apic.musixmatch.com`) active only
+ * when HMAC signing key `MUSIXMATCH_SECRET` is configured (or set to `auto`).
  */
 export const musixmatchProvider: LyricsProvider = {
     id: 'musixmatch',
@@ -160,12 +252,12 @@ export const musixmatchProvider: LyricsProvider = {
     isConfigured: () => Boolean(env.MUSIXMATCH_SECRET),
 
     async getLyrics(query: LyricsQuery, signal?: AbortSignal): Promise<NormalizedLyricsDocument | null> {
-        const token = await fetchSessionToken(signal);
-        if (!token || signal?.aborted) return null;
+        const session = await fetchSessionToken(signal);
+        if (!session || signal?.aborted) return null;
 
         const searchBody = await signedGet<{ track_list?: Array<{ track?: MusixmatchTrack }> }>(
-            MUSIXMATCH_ROUTES.TRACK_SEARCH,
-            token,
+            LYRICS_ROUTES.MUSIXMATCH.TRACK_SEARCH,
+            session,
             {
                 q_track: query.title,
                 q_artist: query.artist,
@@ -232,8 +324,8 @@ export const musixmatchProvider: LyricsProvider = {
 
         if (best.has_richsync === 1) {
             const rich = await signedGet<{ richsync?: { richsync_body?: string } }>(
-                MUSIXMATCH_ROUTES.TRACK_RICHSYNC,
-                token,
+                LYRICS_ROUTES.MUSIXMATCH.TRACK_RICHSYNC,
+                session,
                 { track_id: trackId },
                 signal
             );
@@ -253,8 +345,8 @@ export const musixmatchProvider: LyricsProvider = {
 
         if (best.has_subtitles === 1 && !signal?.aborted) {
             const sub = await signedGet<{ subtitle?: { subtitle_body?: string } }>(
-                MUSIXMATCH_ROUTES.TRACK_SUBTITLE,
-                token,
+                LYRICS_ROUTES.MUSIXMATCH.TRACK_SUBTITLE,
+                session,
                 { track_id: trackId, subtitle_format: 'mxm' },
                 signal
             );
@@ -275,7 +367,7 @@ export const musixmatchProvider: LyricsProvider = {
         if (best.has_lyrics === 1 && !signal?.aborted) {
             const lyr = await signedGet<{
                 lyrics?: { lyrics_body?: string; lyrics_copyright?: string; instrumental?: number };
-            }>(MUSIXMATCH_ROUTES.TRACK_LYRICS, token, { track_id: trackId }, signal);
+            }>(LYRICS_ROUTES.MUSIXMATCH.TRACK_LYRICS, session, { track_id: trackId }, signal);
             const rawPlain = lyr?.lyrics?.lyrics_body?.trim() ?? '';
             const isInstrumental = lyr?.lyrics?.instrumental === 1;
             if (rawPlain || isInstrumental) {
@@ -297,12 +389,12 @@ export const musixmatchProvider: LyricsProvider = {
     },
 
     async search(query: LyricsSearchQuery, signal?: AbortSignal): Promise<LyricsSearchCandidate[]> {
-        const token = await fetchSessionToken(signal);
-        if (!token || signal?.aborted) return [];
+        const session = await fetchSessionToken(signal);
+        if (!session || signal?.aborted) return [];
 
         const searchBody = await signedGet<{ track_list?: Array<{ track?: MusixmatchTrack }> }>(
-            MUSIXMATCH_ROUTES.TRACK_SEARCH,
-            token,
+            LYRICS_ROUTES.MUSIXMATCH.TRACK_SEARCH,
+            session,
             {
                 q: query.q,
                 ...(query.artist ? { q_artist: query.artist } : {}),

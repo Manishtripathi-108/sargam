@@ -42,7 +42,7 @@ docs: |
     Returns paginated top albums released in `:year` filtered by `language` (defaults to `hindi`).
 
     ### Path Parameters
-    - `:year` *(required)* — 4-digit release year (`1900`–`2100`).
+    - `:year` *(required)* - 4-digit release year (`1900`–`2100`).
 
     ### Query Parameters
     - `language`: Content language filter (e.g., `hindi`, `english`, `punjabi`), where supported by the provider.

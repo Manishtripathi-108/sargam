@@ -34,7 +34,7 @@ docs: |
     Returns radio/recommendation tracks (`Song[]`) seeded from the given track ID, bounded by `limit` (`1`–`100`, default `10`).
 
     ### Path Parameters
-    - `:id` *(required)* — Seed track ID or seokey.
+    - `:id` *(required)* - Seed track ID or seokey.
 
     ### Query Parameters
     - `limit`: Items per page (`1`–`100`, integer). Server defaults to `10`.

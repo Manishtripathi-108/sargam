@@ -34,7 +34,7 @@ docs: |
     Resolves and decrypts/signs the best matching `StreamItem` for the requested `quality` tier (`very_low`, `low`, `medium`, `high`, `lossless`, `hi_res`). Tidal requires user subscription authentication and returns `501`.
 
     ### Path Parameters
-    - `:id` *(required)* — Track ID or seokey.
+    - `:id` *(required)* - Track ID or seokey.
 
     ### Query Parameters
     - `quality`: Preferred audio quality tier (`very_low`, `low`, `medium`, `high`, `lossless`, `hi_res`).

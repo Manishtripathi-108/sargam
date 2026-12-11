@@ -3,8 +3,8 @@ import type { LyricsSearchCandidate, NormalizedLyricsDocument } from '../../../t
 import type { AppleMusicLyricsResponse, AppleMusicSearchResponse, AppleMusicSong } from '../../../types/lyrics';
 import { buildSearchQueries, normalizeTtmlResponse, scoreTrackMatch } from '../../../utils/lyrics';
 import { createLyricsClient } from '../lyrics.http';
+import LYRICS_ROUTES from '../lyrics.routes';
 import type { LyricsProvider, LyricsQuery, LyricsSearchQuery } from '../lyrics.types';
-import APPLE_MUSIC_ROUTES from './applemusic.routes';
 
 /* ------------------------------- Constants -------------------------------- */
 
@@ -12,8 +12,10 @@ const APPLE_WEB_UA =
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36';
 const DEFAULT_ANDROID_UA = 'Music/6.1 Android/16 model/RealmeGT2Pro build/1472 (dt:66)';
 const SCRIPT_TAG_REGEX = /src="(\/assets\/index[^"]+\.js)"|(\/assets\/index-[a-zA-Z0-9]+\.js)/;
-const JWT_REGEX = /(eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCIsImtpZCI6IldlYlBsYXlLaWQifQ\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)/;
-const GENERIC_JWT_REGEX = /(eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)/;
+const GENERIC_JWT_REGEX = /(eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)/g;
+const DEV_TOKEN_REFRESH_BUFFER_MS = 5 * 60 * 1000;
+
+let cachedWebDevToken: { token: string; expiresAt: number } | null = null;
 
 const client = createLyricsClient({
     browserHeaders: false,
@@ -22,6 +24,35 @@ const client = createLyricsClient({
 
 /* -------------------------------- Helpers --------------------------------- */
 
+function decodeJwtPart(segment: string): Record<string, unknown> | null {
+    try {
+        const parsed: unknown = JSON.parse(Buffer.from(segment, 'base64url').toString('utf8'));
+        return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : null;
+    } catch {
+        return null;
+    }
+}
+
+export function extractWebPlayKidJwt(jsBundle: string): string | null {
+    const candidates = jsBundle.match(GENERIC_JWT_REGEX) ?? [];
+    for (const token of candidates) {
+        const [headerSeg] = token.split('.');
+        const header = headerSeg ? decodeJwtPart(headerSeg) : null;
+        if (header?.kid === 'WebPlayKid') {
+            return token;
+        }
+    }
+
+    return candidates[0] ?? null;
+}
+
+function getJwtExpiryMs(token: string): number {
+    const [, payloadSeg] = token.split('.');
+    const payload = payloadSeg ? decodeJwtPart(payloadSeg) : null;
+    const exp = payload?.exp;
+    return typeof exp === 'number' && Number.isFinite(exp) ? exp * 1_000 : Date.now() + 60 * 60 * 1_000;
+}
+
 function getStorefront(): string {
     return env.APPLE_MUSIC_STOREFRONT ?? 'us';
 }
@@ -29,8 +60,12 @@ function getStorefront(): string {
 async function resolveWebDevToken(signal?: AbortSignal): Promise<string | null> {
     if (env.APPLE_MUSIC_DEV_TOKEN) return env.APPLE_MUSIC_DEV_TOKEN;
 
+    if (cachedWebDevToken && cachedWebDevToken.expiresAt > Date.now() + DEV_TOKEN_REFRESH_BUFFER_MS) {
+        return cachedWebDevToken.token;
+    }
+
     try {
-        const homeRes = await client.get<string>(APPLE_MUSIC_ROUTES.WEB_HOME, {
+        const homeRes = await client.get<string>(LYRICS_ROUTES.APPLE_MUSIC.WEB_HOME, {
             headers: { 'User-Agent': APPLE_WEB_UA },
             responseType: 'text',
             signal,
@@ -39,15 +74,18 @@ async function resolveWebDevToken(signal?: AbortSignal): Promise<string | null> 
         const scriptPath = match?.[1] ?? match?.[2];
         if (!scriptPath) return null;
 
-        const jsRes = await client.get<string>(`https://music.apple.com${scriptPath}`, {
+        const jsRes = await client.get<string>(`${LYRICS_ROUTES.APPLE_MUSIC.WEB_ORIGIN}${scriptPath}`, {
             headers: { 'User-Agent': APPLE_WEB_UA },
             responseType: 'text',
             signal,
         });
         if (typeof jsRes.data !== 'string') return null;
 
-        const tokenMatch = jsRes.data.match(JWT_REGEX) ?? jsRes.data.match(GENERIC_JWT_REGEX);
-        return tokenMatch?.[1] ?? null;
+        const token = extractWebPlayKidJwt(jsRes.data);
+        if (!token) return null;
+
+        cachedWebDevToken = { token, expiresAt: getJwtExpiryMs(token) };
+        return token;
     } catch {
         return null;
     }
@@ -74,8 +112,8 @@ async function buildAuthHeaders(signal?: AbortSignal): Promise<Record<string, st
         'media-user-token': env.APPLE_MUSIC_AUTH_TOKEN,
         'User-Agent': APPLE_WEB_UA,
         Accept: 'application/json',
-        Origin: 'https://music.apple.com',
-        Referer: 'https://music.apple.com/',
+        Origin: LYRICS_ROUTES.APPLE_MUSIC.WEB_ORIGIN,
+        Referer: LYRICS_ROUTES.APPLE_MUSIC.WEB_HOME,
     };
 }
 
@@ -118,17 +156,20 @@ async function fetchAppleTTML(
     signal?: AbortSignal
 ): Promise<string | null> {
     const paths = [
-        APPLE_MUSIC_ROUTES.SYLLABLE_LYRICS.replace('{storefront}', storefront).replace(
+        LYRICS_ROUTES.APPLE_MUSIC.SYLLABLE_LYRICS.replace('{storefront}', storefront).replace(
             '{id}',
             encodeURIComponent(songId)
         ),
-        APPLE_MUSIC_ROUTES.LYRICS.replace('{storefront}', storefront).replace('{id}', encodeURIComponent(songId)),
+        LYRICS_ROUTES.APPLE_MUSIC.LYRICS.replace('{storefront}', storefront).replace(
+            '{id}',
+            encodeURIComponent(songId)
+        ),
     ];
 
     for (const path of paths) {
         if (signal?.aborted) return null;
         try {
-            const res = await client.get<AppleMusicLyricsResponse>(`${APPLE_MUSIC_ROUTES.BASE}${path}`, {
+            const res = await client.get<AppleMusicLyricsResponse>(`${LYRICS_ROUTES.APPLE_MUSIC.BASE}${path}`, {
                 params: {
                     'l[lyrics]': 'en-US',
                     extend: 'ttmlLocalizations',
@@ -172,7 +213,7 @@ export const appleMusicProvider: LyricsProvider = {
         if (query.isrc) {
             try {
                 const isrcRes = await client.get<AppleMusicSearchResponse>(
-                    `${APPLE_MUSIC_ROUTES.BASE}${APPLE_MUSIC_ROUTES.CATALOG_SONGS.replace('{storefront}', storefront)}`,
+                    `${LYRICS_ROUTES.APPLE_MUSIC.BASE}${LYRICS_ROUTES.APPLE_MUSIC.CATALOG_SONGS.replace('{storefront}', storefront)}`,
                     { params: { 'filter[isrc]': query.isrc }, headers, signal }
                 );
                 const list = isrcRes.data?.data ?? [];
@@ -183,7 +224,7 @@ export const appleMusicProvider: LyricsProvider = {
         }
 
         if (!matched && !signal?.aborted) {
-            const searchUrl = `${APPLE_MUSIC_ROUTES.BASE}${APPLE_MUSIC_ROUTES.CATALOG_SEARCH.replace('{storefront}', storefront)}`;
+            const searchUrl = `${LYRICS_ROUTES.APPLE_MUSIC.BASE}${LYRICS_ROUTES.APPLE_MUSIC.CATALOG_SEARCH.replace('{storefront}', storefront)}`;
             for (const term of buildSearchQueries(query.title, query.artist, query.album).slice(0, 2)) {
                 if (signal?.aborted) break;
                 try {
@@ -236,7 +277,7 @@ export const appleMusicProvider: LyricsProvider = {
         if (!headers || signal?.aborted) return [];
 
         const storefront = getStorefront();
-        const searchUrl = `${APPLE_MUSIC_ROUTES.BASE}${APPLE_MUSIC_ROUTES.CATALOG_SEARCH.replace('{storefront}', storefront)}`;
+        const searchUrl = `${LYRICS_ROUTES.APPLE_MUSIC.BASE}${LYRICS_ROUTES.APPLE_MUSIC.CATALOG_SEARCH.replace('{storefront}', storefront)}`;
         const term = query.artist ? `${query.q} ${query.artist}` : query.q;
 
         try {

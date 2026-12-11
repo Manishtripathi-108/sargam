@@ -30,7 +30,7 @@ docs: |
     Returns normalized `Artist` metadata, follower/fan counts, images, and bio where available.
 
     ### Path Parameters
-    - `:id` *(required)* — Provider artist ID or seokey.
+    - `:id` *(required)* - Provider artist ID or seokey.
 
     ### Query Parameters
     - `provider`: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.

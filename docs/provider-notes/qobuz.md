@@ -89,7 +89,7 @@ src/types/qobuz/
 # ═══════════════════════════════════════════════════════════════════════════════
 
 QOBUZ_APP_ID=798273057           # Optional: Uses default if not set
-QOBUZ_APP_SECRET=<secret>        # Required for full stream URLs (auto-extracted if not set)
+QOBUZ_APP_SECRET=base64:<payload> # Encode the UTF-8 signing text (auto-extracted if not set)
 
 # ═══════════════════════════════════════════════════════════════════════════════
 # USER AUTHENTICATION (Required for favorites, playlists, purchases)
