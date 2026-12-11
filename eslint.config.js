@@ -7,6 +7,7 @@ export default [
     {
         ignores: [
             'dist/**',
+            '.lyrics-archive/**',
             'node_modules/**',
             'tsdown.config.ts',
             '.agents/**',

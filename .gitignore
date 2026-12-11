@@ -8,7 +8,11 @@ node_modules/
 dist/
 
 # Local tests
-/src/tests/
+/src/tests/*
+# !/src/tests/lyrics-foundation.test.ts
+
+# Local archive of retired lyrics implementations
+/.lyrics-archive/
 
 # Environment variables
 .env

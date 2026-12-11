@@ -29,9 +29,14 @@ Vercel uses its native Fastify preset (`vercel.json` with `"framework": "fastify
 - **Node version**: Use Node 22.18+ on the 22.x line, 24.11+ on the 24.x line, or 26+. The minimum versions match the build toolchain.
 - **Environment variables**: `src/config/env.ts` validates configuration eagerly at startup, so set these in Vercel Project Settings (**Runtime** environment) before deploying:
     - **Required**: `CLIENT_URLS`, `GAANA_DECRYPTION_KEY`, `SAAVN_DECRYPTION_KEY`
-    - **Optional provider/runtime**: `QOBUZ_APP_ID`, `QOBUZ_APP_SECRET`, `QOBUZ_PREVIEW_SECRET`, `QOBUZ_USER_AUTH_TOKEN`, `QOBUZ_USER_ID`, `QOBUZ_EMAIL`, `QOBUZ_PASSWORD`, `TIDAL_CLIENT_ID`, `TIDAL_CLIENT_SECRET`, `TIDAL_COUNTRY_CODE`, `KUGOU_KRC_KEY`, `QQ_3DES_KEY`, `QQ_SIGN_XOR_BYTES`, `QQ_SIGN_PART1_INDEXES`, `QQ_SIGN_PART2_INDEXES`, `QQ_QIMEI36`, `QQ_COOKIE`, `MUSIXMATCH_APP_ID`, `MUSIXMATCH_SECRET`, `LOG_LEVEL`, `HTTP_TIMEOUT_MS` (lyrics provider URLs live in `src/providers/lyrics/lyrics.routes.ts`)
+    - **Optional provider/runtime**: `QOBUZ_APP_ID`, `QOBUZ_APP_SECRET`, `QOBUZ_PREVIEW_SECRET`, `QOBUZ_USER_AUTH_TOKEN`, `QOBUZ_USER_ID`, `QOBUZ_EMAIL`, `QOBUZ_PASSWORD`, `TIDAL_CLIENT_ID`, `TIDAL_CLIENT_SECRET`, `TIDAL_COUNTRY_CODE`, `KUGOU_KRC_KEY`, `QQ_3DES_KEY`, `QQ_SIGN_XOR_BYTES`, `QQ_SIGN_PART1_INDEXES`, `QQ_SIGN_PART2_INDEXES`, `QQ_QIMEI36`, `QQ_COOKIE`, `MUSIXMATCH_APP_ID`, `MUSIXMATCH_SECRET`, `LOG_LEVEL`, `HTTP_TIMEOUT_MS`
 
 ### Notes
 
 - Stateless API: proxies JioSaavn, Gaana, Qobuz, and Tidal with no database storage.
 - Validation errors follow the Zod/fastify-type-provider-zod issue format consumed by the global error handler.
+
+
+## Lyrics API
+
+The lyrics foundation exposes recording lookup, candidate search, retrieval by source track ID, and provider discovery. The registry is empty pending individual provider reviews. See [the architecture and development record](docs/lyrics-architecture.md) for endpoint contracts and the location of the local legacy archive.
