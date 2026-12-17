@@ -149,25 +149,6 @@ export type GaanaSongArtistDetail = {
     popularity: number;
 };
 
-/**
- * Lyrics response
- */
-export type GaanaSongLyricsResponse = {
-    flag: boolean;
-    status: number;
-    album_title: string;
-    track_title: string;
-    lyrics_html: string;
-    language: string;
-    user_token_status: string;
-};
-
-export type GaanaLyricsUrlResponse = {
-    lyrics_url?: string;
-    lyrics_type?: string;
-    user_token_status?: string;
-};
-
 export type GaanaStreamUrlResponse = {
     api_status?: string;
     message?: string;

@@ -4,7 +4,9 @@ import {
     getPlaylistSongs,
     getPlaylistSuggestions,
 } from '../services/playlist.service';
-import { idParam, linkQuery, paginatedProviderQuery, providerQuery } from '../validators/common.validators';
+import { idParam, linkQuery } from '../validators/catalog.validators';
+import { paginatedProviderQuery } from '../validators/pagination.validators';
+import { providerQuery } from '../validators/provider.validators';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 

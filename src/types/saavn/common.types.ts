@@ -93,16 +93,6 @@ export type SaavnPaging = {
 };
 
 /**
- * Lyrics information
- */
-export type SaavnLyrics = {
-    lyrics: string;
-    script_tracking_url: string;
-    lyrics_copyright: string;
-    snippet: string;
-};
-
-/**
  * Search section with generic items
  */
 export type SaavnSearchSection<T> = {

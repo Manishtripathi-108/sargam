@@ -18,12 +18,12 @@ import {
     albumsByYearQuery,
     browsePaginatedQuery,
     browseTrendingQuery,
-    idParam,
-    paginatedProviderQuery,
-    providerQuery,
     stationSongsQuery,
     yearParam,
-} from '../validators/common.validators';
+} from '../validators/browse.validators';
+import { idParam } from '../validators/catalog.validators';
+import { paginatedProviderQuery } from '../validators/pagination.validators';
+import { providerQuery } from '../validators/provider.validators';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 

@@ -2,31 +2,46 @@ info:
     name: Search Lyrics
     type: http
     seq: 2
-    description: Search lightweight lyrics track candidates
+    description: Search for lyrics track candidates
     tags:
         - lyrics
 http:
     method: GET
-    url: '{{baseUrl}}/api/lyrics/search?q=Blinding%20Lights&artist=The%20Weeknd'
+    url: '{{baseUrl}}/api/lyrics/search?title=Blinding%20Lights&artist=The%20Weeknd'
     params:
-        - name: q
-          value: Blinding Lights
+        - name: title
+          value: 'Blinding Lights'
           type: query
-          description: Search query (required)
+          description: Track title
         - name: artist
-          value: The Weeknd
+          value: 'The Weeknd'
           type: query
-          description: Optional artist filter
+          description: Optional track artist
         - name: album
-          value: After Hours
+          value: 'After Hours'
           type: query
+          description: Optional album name
           disabled: true
-          description: Optional album filter
         - name: duration
           value: '201570'
           type: query
+          description: Duration in integer milliseconds
           disabled: true
-          description: Optional track duration from 1 to 86400000 ms, rounded to the nearest millisecond
+        - name: isrc
+          value: 'USABC2600001'
+          type: query
+          description: Optional compact or hyphenated recording ISRC
+          disabled: true
+        - name: provider
+          value: 'lrclib'
+          type: query
+          description: Optional lyrics provider (lrclib)
+          disabled: true
+        - name: limit
+          value: '15'
+          type: query
+          description: Maximum number of results from 1 to 50
+          disabled: true
 settings:
     encodeUrl: true
     timeout: 0
@@ -34,13 +49,10 @@ settings:
     maxRedirects: 5
     forwardAuthorizationHeader: true
 docs: |
-    # Search Lyrics
+    # Search for lyrics track candidates
 
     `GET /api/lyrics/search`
 
-    Queries configured direct and credentialed providers first (falling back to searchable proxies only on empty results) and returns up to 15 lightweight candidates sorted by metadata match score without lyrics bodies.
-    Upstream failures return `502`, and timeouts return `504`, when no results are available.
+    The result contains `items`, `total` (the number returned), and `partial` (some sources failed or timed out). Candidate results omit lyric bodies. Use an item's `provider` and `id` in the source-ID route.
 
-    ## Response
-    - `data.items`: Array of `{ id, provider, title, artist, album?, duration_ms?, isrc?, instrumental?, sync_levels }`
-    - `data.total`: Number of returned candidates
+    A confirmed empty search returns an empty list. If no source is ready, automatic search returns 503.

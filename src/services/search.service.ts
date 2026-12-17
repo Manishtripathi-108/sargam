@@ -1,7 +1,7 @@
 import { resolveProvider, type ServiceOptions } from '../providers';
 import type { SearchParams } from '../types/core/search.model';
 import { executeProvider } from '../utils/error.utils';
-import type { SearchType } from '../validators/common.validators';
+import type { SearchType } from '../validators/search.validators';
 
 type SearchParamsWithOpts = SearchParams & {
     opts: ServiceOptions;

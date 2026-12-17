@@ -7,7 +7,9 @@ import {
     getArtistSongs,
     getSimilarArtists,
 } from '../services/artist.service';
-import { idParam, linkQuery, listQuery, paginatedProviderQuery, providerQuery } from '../validators/common.validators';
+import { idParam, linkQuery } from '../validators/catalog.validators';
+import { listQuery, paginatedProviderQuery } from '../validators/pagination.validators';
+import { providerQuery } from '../validators/provider.validators';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 

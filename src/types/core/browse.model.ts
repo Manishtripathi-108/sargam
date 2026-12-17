@@ -1,4 +1,4 @@
-import type { BrowseEntity } from '../../validators/common.validators';
+import type { BrowseEntity } from '../../validators/browse.validators';
 import type { Album } from './album.model';
 import type { ImageAsset } from './image.model';
 import type { Paginated } from './pagination.model';

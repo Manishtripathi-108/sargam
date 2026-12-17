@@ -1,4 +1,5 @@
-import type { Provider, StreamQuality } from '../../validators/common.validators';
+import type { Provider } from '../../validators/provider.validators';
+import type { StreamQuality } from '../../validators/songs.validators';
 import type { Prettify } from '../helper.types';
 import type { AlbumBase } from './album.model';
 import type { ArtistBase } from './artist.model';
@@ -58,18 +59,6 @@ export type SongStreamsResponse = {
 };
 
 /**
- * Track lyrics payload returned by `GET /api/songs/:id/lyrics`.
- */
-export type SongLyrics = {
-    lyrics: string;
-    source: string;
-    /** Underlying markup/timestamp format (`lrc` synced lines, plain `text`, or `html`). */
-    type?: 'lrc' | 'text' | 'html';
-    /** Indicates whether `lyrics` contains time-synced timestamps (e.g., LRC tags). */
-    synced?: boolean;
-};
-
-/**
  * Compact track summary shared by search results, albums, and top-level song responses.
  */
 export type SongBase = {
@@ -124,7 +113,7 @@ export type Song = Prettify<
         popularity: number | null;
         url: string | null;
         has_lyrics: boolean;
-        /** Upstream lyrics or numeric track identifier used when querying `/api/songs/:id/lyrics`. */
+        /** Upstream lyrics or numeric track identifier reported by the catalog. */
         lyrics_id: string | null;
     }
 >;

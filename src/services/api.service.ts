@@ -1,5 +1,5 @@
 import { env } from '../config/env';
-import { lyricsProviderRegistry } from '../providers/lyrics';
+import { listLyricsProviders } from '../providers/lyrics';
 import { isTidalConfigured } from '../providers/tidal/tidal.client';
 import type {
     ApiDiscoveryPayload,
@@ -13,26 +13,16 @@ import type {
 } from '../types/core/api.model';
 import {
     albumsByYearQuery,
-    batchIdsQuery,
     browsePaginatedQuery,
     browseTrendingQuery,
-    globalSearchQuery,
-    linkQuery,
-    listQuery,
-    lyricsProviderEnum,
-    lyricsQuery,
-    lyricsSearchQuery,
-    paginatedProviderQuery,
-    providerEnum,
-    providerField,
-    providerQuery,
-    resolveQuery,
-    searchQuery,
-    songRelatedQuery,
     stationSongsQuery,
-    streamQuery,
-    suggestionsQuery,
-} from '../validators/common.validators';
+} from '../validators/browse.validators';
+import { linkQuery, resolveQuery } from '../validators/catalog.validators';
+import { lyricsOutputQuery, lyricsQuery, lyricsSearchQuery } from '../validators/lyrics.validators';
+import { listQuery, paginatedProviderQuery } from '../validators/pagination.validators';
+import { providerEnum, providerQuery } from '../validators/provider.validators';
+import { globalSearchQuery, searchQuery } from '../validators/search.validators';
+import { batchIdsQuery, songRelatedQuery, streamQuery, suggestionsQuery } from '../validators/songs.validators';
 import { z } from 'zod';
 
 /* ------------------------- Zod Schema Extraction -------------------------- */
@@ -157,7 +147,7 @@ const extractQueryParams = (schema: z.ZodType, descriptions?: Readonly<Record<st
 
 const API_VERSION = '1.0.0';
 const PROVIDERS: readonly MusicProvider[] = providerEnum.options;
-const DEFAULT_PROVIDER: MusicProvider = providerField.provider.def.defaultValue;
+const DEFAULT_PROVIDER: MusicProvider = providerQuery.shape.provider.def.defaultValue;
 const TIDAL_UNCONFIGURED_REASON = 'Missing TIDAL_CLIENT_ID or TIDAL_CLIENT_SECRET configuration';
 
 /* -------------------------- Query Param Presets --------------------------- */
@@ -188,11 +178,16 @@ const QUERY_PARAMS = {
         language: 'Radio station language',
     }),
     lyrics: extractQueryParams(lyricsQuery, {
-        provider: 'Optional dedicated lyrics provider override',
-        duration: 'Track duration in milliseconds',
-        videoId: 'YouTube video ID for video-keyed lyrics providers',
+        title: 'Track title. Provide with artist unless using an ISRC alone.',
+        artist: 'Track artist. Provide with title unless using an ISRC alone.',
+        provider: 'Optional lyrics provider',
     }),
-    lyricsSearch: extractQueryParams(lyricsSearchQuery, { duration: 'Track duration in milliseconds' }),
+    lyricsSearch: extractQueryParams(lyricsSearchQuery, {
+        title: 'Track title',
+        artist: 'Optional track artist',
+        provider: 'Optional lyrics provider',
+    }),
+    lyricsOutput: extractQueryParams(lyricsOutputQuery),
 } as const;
 
 /* ------------------------ Provider Support Helpers ------------------------ */
@@ -357,11 +352,13 @@ const SONGS_FEATURE: ApiFeature = {
         {
             method: 'GET',
             path: '/api/songs/:id/lyrics',
-            description: 'Get synced or plain lyrics for a song',
+            description: 'Retrieve song lyrics (temporarily unavailable)',
             queryParams: QUERY_PARAMS.provider,
             providers: support({
-                qobuz: unsupported('Lyrics are not supported by this provider'),
-                tidal: unsupported('Lyrics are not supported by this provider'),
+                saavn: unsupported('Catalog lyrics are disabled'),
+                gaana: unsupported('Catalog lyrics are disabled'),
+                qobuz: unsupported('Catalog lyrics are disabled'),
+                tidal: unsupported('Catalog lyrics are disabled'),
             }),
         },
         {
@@ -706,18 +703,19 @@ const BROWSE_FEATURE: ApiFeature = {
 
 /* ---------------------------- Feature Catalog ----------------------------- */
 
-const getLyricsProviderSupport = (search: boolean) =>
-    Object.fromEntries(
-        lyricsProviderEnum.options.map((id) => {
-            const provider = lyricsProviderRegistry[id];
-            if (search && !provider.search)
-                return [id, unsupported('This lyrics provider does not offer track search')];
-            if (!provider.isConfigured()) return [id, unsupported('This lyrics provider is not configured')];
-            return [id, 'supported'];
-        })
-    ) as NonNullable<ApiFeature['routes'][number]['lyricsProviders']>;
-
 const getLyricsFeature = (): ApiFeature => {
+    const sources = listLyricsProviders();
+    const supportFor = (operation: 'lookup' | 'search' | 'by_id'): Record<string, ProviderRouteSupport> =>
+        Object.fromEntries(
+            sources.map(({ id, available, capabilities }) => [
+                id,
+                !capabilities[operation]
+                    ? unsupported('This lyrics provider does not offer this operation')
+                    : available
+                      ? 'supported'
+                      : unsupported('This lyrics provider is unavailable'),
+            ])
+        );
     const dedicatedLyrics = unsupported('This route uses dedicated lyrics providers');
     const providers = support({
         saavn: dedicatedLyrics,
@@ -727,15 +725,16 @@ const getLyricsFeature = (): ApiFeature => {
     });
     return {
         name: 'Lyrics',
-        description: 'Look up lyrics in a requested format or search for candidate tracks.',
+        description:
+            'Discover lyrics sources, search for candidate tracks, and retrieve lyrics by recording or source ID.',
         routes: [
             {
                 method: 'GET',
                 path: '/api/lyrics',
-                description: 'Look up lyrics by track metadata',
+                description: 'Look up lyrics by track metadata or ISRC',
                 queryParams: QUERY_PARAMS.lyrics.map(cloneQueryParam),
                 providers,
-                lyricsProviders: getLyricsProviderSupport(false),
+                lyricsProviders: supportFor('lookup'),
             },
             {
                 method: 'GET',
@@ -743,7 +742,21 @@ const getLyricsFeature = (): ApiFeature => {
                 description: 'Search for lyrics track candidates',
                 queryParams: QUERY_PARAMS.lyricsSearch.map(cloneQueryParam),
                 providers,
-                lyricsProviders: getLyricsProviderSupport(true),
+                lyricsProviders: supportFor('search'),
+            },
+            {
+                method: 'GET',
+                path: '/api/lyrics/tracks/:provider/:id',
+                description: 'Retrieve lyrics by provider and track ID',
+                queryParams: QUERY_PARAMS.lyricsOutput.map(cloneQueryParam),
+                providers,
+                lyricsProviders: supportFor('by_id'),
+            },
+            {
+                method: 'GET',
+                path: '/api/lyrics/providers',
+                description: 'List lyrics providers and capabilities',
+                providers,
             },
         ],
     };

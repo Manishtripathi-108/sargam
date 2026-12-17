@@ -78,6 +78,7 @@ Use only the files a provider needs. An adapter must complete track matching bef
 - Verified all 68 archive hashes, confirmed that Git ignores every archive path, and compared `.env`, `.env.example`, and `src/config/env.ts` with their pre-refactor hashes. All three environment files match.
 - Passed TypeScript, ESLint, standalone and Vercel builds, and all 17 active Node tests. Tests cover HTTP validation and empty-registry behavior, the disabled catalog route, level accuracy, A2 bounds, TTML, concurrency and cancellation, and existing streaming regressions. Also parsed emitted TTML with an XML parser and checked its namespaces, agent references, escaped text, and relative timing. Bruno YAML parsed and the bundled app passed a provider discovery and 503 smoke check.
 - Reproduce the test run from the project root with `node --env-file=.env --import tsx --test 'src/tests/*.test.ts'`. The tracked lyrics tests are in `src/tests/lyrics-foundation.test.ts`. On a fresh checkout, that file provides the tracked tests and the ignored legacy test snapshots are local to the original workspace.
+- Moved lyrics schemas and inferred types to `src/validators/lyrics.validators.ts` as part of the domain split. The previous `common.validators.ts` import path re-exports them for compatibility. All 1,620 before-and-after validation comparisons and 17 existing tests passed.
 
 ## Next session
 

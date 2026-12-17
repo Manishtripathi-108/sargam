@@ -24,7 +24,7 @@ import type {
 } from '../../types/saavn';
 import { assertData } from '../../utils/error.utils';
 import { createPaginatedResponse } from '../../utils/pagination.utils';
-import type { Pagination } from '../../validators/common.validators';
+import type { Pagination } from '../../validators/pagination.validators';
 import { readOffsetPage } from '../shared/pagination.reader';
 import { saavnClient } from './saavn.client';
 import {

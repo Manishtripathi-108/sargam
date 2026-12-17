@@ -1,22 +1,16 @@
+import { lyricsUnavailable } from '../services/lyrics.service';
 import {
     getRelatedSongs,
     getSongById,
     getSongByLink,
-    getSongLyrics,
     getSongsByIds,
     getSongStream,
     getSongStreams,
     getSongSuggestions,
 } from '../services/song.service';
-import {
-    batchIdsQuery,
-    idParam,
-    linkQuery,
-    providerQuery,
-    songRelatedQuery,
-    streamQuery,
-    suggestionsQuery,
-} from '../validators/common.validators';
+import { idParam, linkQuery } from '../validators/catalog.validators';
+import { providerQuery } from '../validators/provider.validators';
+import { batchIdsQuery, songRelatedQuery, streamQuery, suggestionsQuery } from '../validators/songs.validators';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 
@@ -131,11 +125,7 @@ const songsRoutes: FastifyPluginAsync = async (app) => {
                 summary: 'Retrieve song lyrics',
             },
         },
-        async (req) => {
-            const { id } = req.params;
-            const { provider } = req.query;
-            return getSongLyrics(id, { provider });
-        }
+        () => lyricsUnavailable()
     );
 
     api.get(

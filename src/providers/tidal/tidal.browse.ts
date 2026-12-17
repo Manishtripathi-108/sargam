@@ -18,7 +18,7 @@ import type {
 } from '../../types/tidal';
 import { AppError, assertData } from '../../utils/error.utils';
 import { createPaginatedResponse } from '../../utils/pagination.utils';
-import type { Pagination } from '../../validators/common.validators';
+import type { Pagination } from '../../validators/pagination.validators';
 import { tidalClient } from './tidal.client';
 import { mapAlbumBase, mapBrowseCategory, mapPlaylistBase, mapSong } from './tidal.mapper';
 import TIDAL_ROUTES from './tidal.routes';

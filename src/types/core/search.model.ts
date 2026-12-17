@@ -1,4 +1,5 @@
-import type { Pagination, SearchType } from '../../validators/common.validators';
+import type { Pagination } from '../../validators/pagination.validators';
+import type { SearchType } from '../../validators/search.validators';
 import type { AlbumType } from './album.model';
 import type { ImageAsset } from './image.model';
 import type { Paginated } from './pagination.model';

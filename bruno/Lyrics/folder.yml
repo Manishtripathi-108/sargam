@@ -1,24 +1,15 @@
 info:
     name: Lyrics
     type: folder
-    seq: 11
-    description: Standalone metadata-based lyrics lookup and candidate search across tiered providers.
+    seq: 12
+    description: Recording lookup, candidate search, source-ID retrieval, and lyrics provider discovery.
     tags:
         - lyrics
 docs: |
     # Lyrics
 
-    Standalone `/api/lyrics` endpoints resolving lyrics from track metadata (`title`, `artist`, `album`, `duration`, `isrc`) without requiring internal catalog song IDs (separate from `GET /api/songs/:id/lyrics`).
+    Discover available sources with `GET /api/lyrics/providers`. Look up a recording by title and artist or by ISRC, or search for candidates and retrieve one by its provider and ID.
 
-    ## Provider Tiers
-    - **Direct (Keyless):** `lrcred`, `lrclib`, `qqmusic`, `kugou`
-    - **Credential-Gated Direct:** `applemusic`, `spotify`, `deezer`, `musixmatch`
-    - **Secondary Fallbacks (Env-Configured):** `betterlyrics`, `paxsenix`, `lyricsplus`, `kpoe`, `simpmusic`
+    Lyrics responses use Sargam's JSON envelope. Lookup supports plain text, LRC, enhanced LRC, TTML, and lossless structured JSON. The result reports timing in the output and in the source separately.
 
-    ## Single-Format Response Model
-    Returns only the requested `format` under `data.lyrics` alongside clean track/attribution metadata under `data.meta` (`404` when no configured provider can supply the requested format):
-    - **`plain`:** Unsynced plain text (`data.lyrics.content`)
-    - **`lrc`:** Standard line-synced LRC (default format, `data.lyrics.content`)
-    - **`elrc`:** Enhanced word/syllable-synced LRC (`data.lyrics.content`)
-    - **`ttml`:** Native Apple TTML XML document when supplied upstream (`data.lyrics.content`)
-    - **`structured`:** Normalized JSON lines (`data.lyrics.lines`) with word/syllable timings, background vocals, multi-vocal singer keys (`meta.agents`), sections (`meta.sections`), translations (`meta.translations`), and `sync_level` (`syllable`, `word`, `line`, `unsynced`)
+    The registry is empty during the foundation phase. Automatic lookup and search return 503 until a source is available.

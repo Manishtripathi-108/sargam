@@ -1,7 +1,7 @@
 import type { BrowseEntityType } from '../../types/core/browse.model';
 import { AppError } from '../../utils/error.utils';
 import { createPaginatedResponse } from '../../utils/pagination.utils';
-import type { Pagination } from '../../validators/common.validators';
+import type { Pagination } from '../../validators/pagination.validators';
 import * as QobuzFeatured from './qobuz.featured';
 
 export async function getModules() {

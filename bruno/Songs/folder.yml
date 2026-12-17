@@ -13,5 +13,5 @@ docs: |
     ### Provider Notes
     - **Metadata / Batch / Resolve / Suggestions:** `saavn`, `gaana`, `qobuz`, `tidal`
     - **Stream URLs (`/stream`, `/streams`):** `saavn`, `gaana`, `qobuz` (`tidal` returns `501`)
-    - **Lyrics (`/lyrics`):** `saavn`, `gaana` (`qobuz` and `tidal` return `501`)
+    - **Lyrics (`/lyrics`):** temporarily unavailable for every streaming provider (`501`)
     - **Related (`/related`):** `by=artist` works across all 4 providers; `by=actor` is `saavn`-only (`501` elsewhere)

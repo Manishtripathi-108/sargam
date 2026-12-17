@@ -1,4 +1,4 @@
-import type { Provider } from '../validators/common.validators';
+import type { Provider } from '../validators/provider.validators';
 import { AppError } from './error.utils';
 
 /**

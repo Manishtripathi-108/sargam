@@ -46,7 +46,7 @@ Request → Route → Service → Provider → External API
     - `{name}.search.ts`, `{name}.songs.ts`, `{name}.albums.ts`, `{name}.artists.ts`, `{name}.playlists.ts` - domain modules
 - The providers root `src/providers/index.ts` acts as the registry and single entry point exporting `resolveProvider()`, `providerRegistry`, and `ServiceOptions`.
 - Provider objects **must** expose: `{ search, songs, albums, artists, playlists }` (minimum)
-- Adding a provider = add to `providerEnum` in `src/validators/common.validators.ts` AND to `providerRegistry` in `src/providers/index.ts`
+- Adding a streaming provider = add to `providerEnum` in `src/validators/provider.validators.ts` AND to `providerRegistry` in `src/providers/index.ts`
 
 ### 2. Unified Core Models
 
@@ -60,7 +60,7 @@ Request → Route → Service → Provider → External API
 ### 3. Validation & Routes
 
 - Use **Zod schemas** for all route input validation via `fastify-type-provider-zod` (`const api = app.withTypeProvider<ZodTypeProvider>();`)
-- All validators live in `src/validators/common.validators.ts`, organized by domain with 80-character section banners (`Primitives`, `Providers`, `Pagination`, `Search`, `Browse`, `Music`, `Type Exports`) so they can split cleanly into `src/schemas/` as Sargam grows
+- Define schemas and their inferred types in the relevant `src/validators/*.validators.ts` module. Import schemas from their owning module. `src/validators/common.validators.ts` re-exports the existing shared interface for compatibility.
 - Pagination (`limit` 1..100 default `10`, `offset` >= 0 default `0`, derived `page`), `link` (required `link` query param, no `url` alias), and deduplicated `batchIdsQuery` are validated once in Zod
 - Compose schemas with shared primitives/builders (`createPaginatedQuery`) instead of duplicating defaults or page math
 - Every route must define `schema.tags` and `schema.summary`, destructure `req.params` and `{ provider, ...query } = req.query` consistently, and never leak `provider` or use inline `req.query.*` repetition
@@ -137,7 +137,7 @@ Write comments assuming another developer-or your future self-is returning to th
 
 ### 2. JSDoc Standards for Types & Interfaces
 
-Apply JSDoc (`/** ... */`) strategically-not on every trivial alias, but consistently across **core domain types** (`src/types/core/`), **shared interfaces** (`src/providers/provider.types.ts`), **API/env contracts** (`src/validators/common.validators.ts`, `src/config/env.ts`), and **complex utility types** (`src/types/helper.types.ts`):
+Apply JSDoc (`/** ... */`) strategically-not on every trivial alias, but consistently across **core domain types** (`src/types/core/`), **shared interfaces** (`src/providers/provider.types.ts`), **API/env contracts** (`src/validators/`, `src/config/env.ts`), and **complex utility types** (`src/types/helper.types.ts`):
 
 - **Convey purpose and domain context:** Explain _what_ the type represents, _why_ it exists, and _where/how_ it is used.
 - **Document non-obvious properties:** Add brief inline JSDoc comments on fields whose units (e.g., `_ms`, Hz, kbps), format, nullability behavior, or business constraint is not self-evident from the name.
@@ -175,7 +175,7 @@ Use 80-character block-comment banners to separate logical sections or feature b
 
 1. Create `src/providers/{name}/` with all required files
 2. Add provider-specific types in `src/types/{name}/`
-3. Add to `providerEnum` in `src/validators/common.validators.ts`
+3. Add to `providerEnum` in `src/validators/provider.validators.ts`
 4. Add to `providerRegistry` in `src/providers/index.ts`
 5. Add env vars to `.env.example` and `src/config/env.ts` schema
 6. Add Bruno requests, `folder.yml`, and Markdown `docs` in `bruno/{Name}/`
@@ -247,7 +247,7 @@ Validated eagerly at startup in `src/config/env.ts`. Signing and decryption keys
 ## Performance & Resilience Guidelines
 
 - Provider clients are built with `createHttpClient()` (`src/utils/http.utils.ts`) - handles timeouts (`HTTP_TIMEOUT_MS`), browser-header rotation, and auth/param hooks
-- Pagination is validated once in Zod schemas (`src/validators/common.validators.ts`) with derived `page` - never normalize pagination inside services/providers
+- Pagination is validated once in Zod schemas (`src/validators/pagination.validators.ts`) with derived `page` - never normalize pagination inside services/providers
 - Image URLs are upgraded to HTTPS via `upgradeToHttps()` - always use it
 - User agents and browser headers are randomized per request automatically via `createHttpClient()`
 

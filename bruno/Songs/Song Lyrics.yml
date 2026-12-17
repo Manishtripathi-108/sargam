@@ -24,18 +24,4 @@ docs: |
 
     `GET /api/songs/:id/lyrics`
 
-    **Tags:** `songs`  
-    **Providers:** `saavn`, `gaana`. (`qobuz` and `tidal` return `501`.)
-
-    Returns `SongLyrics` (`lyrics`, `synced` / LRC lines when available, `copyright`). Qobuz and Tidal return `501`.
-
-    ### Path Parameters
-    - `:id` *(required)* - Track ID or seokey.
-
-    ### Query Parameters
-    - `provider`: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
-
-    ### Response
-    - **200 OK:** `{ "success": true, "data": ... }`
-    - **400 Bad Request:** `{ "statusCode": 400, "error": "Bad Request", "message": "Request validation failed", "issues": [...], "success": false }`
-    - **404 / 501 / 5xx:** `{ "statusCode": number, "error": string, "message": string, "success": false }`
+    This catalog compatibility route currently returns 501 for every streaming provider. Dedicated lyrics lookup uses `GET /api/lyrics` with recording metadata or an ISRC.

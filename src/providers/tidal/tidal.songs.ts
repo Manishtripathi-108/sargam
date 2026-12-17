@@ -1,5 +1,5 @@
 import type { Paginated } from '../../types/core/pagination.model';
-import type { Song, SongLyrics, StreamItem, StreamQuality } from '../../types/core/song.model';
+import type { Song, StreamItem, StreamQuality } from '../../types/core/song.model';
 import type { TidalPaginatedResponse, TidalTrack } from '../../types/tidal';
 import { AppError, assertData } from '../../utils/error.utils';
 import { createPaginatedResponse } from '../../utils/pagination.utils';
@@ -159,8 +159,4 @@ export async function getStreamUrl(_id: string, _quality?: StreamQuality): Promi
 
 export async function getStreams(_id: string): Promise<StreamItem[]> {
     throw new AppError('[Tidal] Stream URLs require user subscription authentication and are not supported', 501);
-}
-
-export async function getLyrics(_id: string): Promise<SongLyrics> {
-    throw new AppError('[Tidal] Lyrics are not supported by this provider', 501);
 }

@@ -1,0 +1,35 @@
+info:
+    name: Get Lyrics by Provider ID
+    type: http
+    seq: 3
+    description: Retrieve lyrics by provider and track ID
+    tags:
+        - lyrics
+http:
+    method: GET
+    url: '{{baseUrl}}/api/lyrics/tracks/{{lyricsProvider}}/{{lyricsTrackId}}'
+    params:
+        - name: format
+          value: 'structured'
+          type: query
+          description: Output format (text, lrc, elrc, ttml, structured)
+          disabled: true
+        - name: sync
+          value: 'word'
+          type: query
+          description: Required synchronization level when compatible with the format
+          disabled: true
+settings:
+    encodeUrl: true
+    timeout: 0
+    followRedirects: true
+    maxRedirects: 5
+    forwardAuthorizationHeader: true
+docs: |
+    # Retrieve lyrics by provider and track ID
+
+    `GET /api/lyrics/tracks/:provider/:id`
+
+    Set `lyricsProvider` and `lyricsTrackId` to the provider slug and opaque ID from a candidate. URL-encode the ID as a single path segment. Output and errors use the same contract as metadata lookup.
+
+    An unregistered provider returns 404. A registered provider without direct ID retrieval returns 501.

@@ -1,6 +1,6 @@
 import { env } from '../config/env';
 import type { SongAudio } from '../types/core/song.model';
-import type { Provider } from '../validators/common.validators';
+import type { Provider } from '../validators/provider.validators';
 import { AppError } from './error.utils';
 import { upgradeToHttps } from './url.utils';
 import crypto from 'node:crypto';

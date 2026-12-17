@@ -1,7 +1,7 @@
 import type { Paginated } from '../types/core/pagination.model';
 import type { SearchParams } from '../types/core/search.model';
-import type { SongLyrics, StreamItem, StreamQuality } from '../types/core/song.model';
-import type { Pagination, SortBy, SortOrder } from '../validators/common.validators';
+import type { StreamItem, StreamQuality } from '../types/core/song.model';
+import type { Pagination, SortBy, SortOrder } from '../validators/pagination.validators';
 
 /**
  * Validated entity pagination parameters shared across ID-scoped provider methods.
@@ -19,7 +19,7 @@ export type ArtistContentInput = PaginationInput & {
     sortOrder: SortOrder;
 };
 
-/** Provider contract for track metadata, streams, lyrics, and similarity queries. */
+/** Provider contract for track metadata, streams, and similarity queries. */
 export interface ProviderSongsModule {
     getById(id: string): Promise<unknown>;
     getByIds(ids: string | string[]): Promise<unknown[]>;
@@ -30,7 +30,6 @@ export interface ProviderSongsModule {
     getStreamUrl(id: string, quality?: StreamQuality): Promise<StreamItem>;
     /** Returns all playable audio quality tiers available for the track. Throws `501` if gated. */
     getStreams(id: string): Promise<StreamItem[]>;
-    getLyrics(id: string): Promise<SongLyrics>;
 }
 
 /** Provider contract for album lookups, tracklists, and recommendations. */

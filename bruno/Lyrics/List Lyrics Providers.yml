@@ -1,0 +1,22 @@
+info:
+    name: List Lyrics Providers
+    type: http
+    seq: 4
+    description: List lyrics providers and capabilities
+    tags:
+        - lyrics
+http:
+    method: GET
+    url: '{{baseUrl}}/api/lyrics/providers'
+settings:
+    encodeUrl: true
+    timeout: 0
+    followRedirects: true
+    maxRedirects: 5
+    forwardAuthorizationHeader: true
+docs: |
+    # List lyrics providers and capabilities
+
+    `GET /api/lyrics/providers`
+
+    Returns `data.items`, with each registered provider's ID, name, availability, supported operations, and verified source timing levels. The initial registry returns an empty list.

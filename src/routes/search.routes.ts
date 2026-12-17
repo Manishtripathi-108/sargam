@@ -1,5 +1,5 @@
 import { globalSearch, searchAlbums, searchArtists, searchPlaylists, searchSongs } from '../services/search.service';
-import { globalSearchQuery, searchQuery } from '../validators/common.validators';
+import { globalSearchQuery, searchQuery } from '../validators/search.validators';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 

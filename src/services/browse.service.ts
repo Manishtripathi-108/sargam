@@ -1,7 +1,7 @@
 import { resolveProvider, type ServiceOptions } from '../providers';
 import type { BrowseEntityType } from '../types/core/browse.model';
 import { executeProvider } from '../utils/error.utils';
-import type { Pagination } from '../validators/common.validators';
+import type { Pagination } from '../validators/pagination.validators';
 
 export const getBrowseModules = (opts: ServiceOptions) =>
     executeProvider(() => resolveProvider(opts).browse.getModules(), 'Failed to fetch browse modules');

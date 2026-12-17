@@ -1,5 +1,5 @@
 import { AppError } from '../utils/error.utils';
-import type { Provider } from '../validators/common.validators';
+import type { Provider } from '../validators/provider.validators';
 import { GaanaProvider } from './gaana';
 import type { MusicProvider } from './provider.types';
 import { QobuzProvider } from './qobuz';

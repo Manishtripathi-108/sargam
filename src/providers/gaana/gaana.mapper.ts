@@ -35,7 +35,7 @@ import type {
 import { createFallbackImageAsset, decodeHtmlEntities, safeParseNumber } from '../../utils/common.utils';
 import { createPaginatedResponse } from '../../utils/pagination.utils';
 import { upgradeToHttps } from '../../utils/url.utils';
-import type { SearchType } from '../../validators/common.validators';
+import type { SearchType } from '../../validators/search.validators';
 
 const SIZE_TOKEN_RX = /size_(?:xs|s|m|l|xl)/;
 const CROP_TOKEN_RX = /crop_\d+x\d+/;

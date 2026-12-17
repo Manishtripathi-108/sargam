@@ -1,5 +1,5 @@
 import { resolveLink } from '../services/resolve.service';
-import { resolveQuery } from '../validators/common.validators';
+import { resolveQuery } from '../validators/catalog.validators';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 

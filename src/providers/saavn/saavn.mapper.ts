@@ -34,7 +34,7 @@ import type {
 import { createFallbackImageAsset, decodeHtmlEntities, safeParseNumber } from '../../utils/common.utils';
 import { createPaginatedResponse } from '../../utils/pagination.utils';
 import { upgradeToHttps } from '../../utils/url.utils';
-import type { SearchType } from '../../validators/common.validators';
+import type { SearchType } from '../../validators/search.validators';
 
 const IMG_SIZE_RX = /150x150|50x50|500x500/;
 

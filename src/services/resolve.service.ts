@@ -1,7 +1,7 @@
 import { resolveProvider } from '../providers';
 import { executeProvider } from '../utils/error.utils';
 import { detectLinkTarget, type MusicEntity } from '../utils/url.utils';
-import type { Provider } from '../validators/common.validators';
+import type { Provider } from '../validators/provider.validators';
 
 export const resolveLink = async ({
     link,

@@ -2,48 +2,51 @@ info:
     name: Get Lyrics
     type: http
     seq: 1
-    description: Lookup track lyrics by metadata in the requested format
+    description: Look up lyrics by track metadata or ISRC
     tags:
         - lyrics
 http:
     method: GET
-    url: '{{baseUrl}}/api/lyrics?title=Blinding%20Lights&artist=The%20Weeknd&album=After%20Hours&duration=201570&format=lrc'
+    url: '{{baseUrl}}/api/lyrics?title=Blinding%20Lights&artist=The%20Weeknd'
     params:
         - name: title
-          value: Blinding Lights
+          value: 'Blinding Lights'
           type: query
-          description: Track title (required)
+          description: Track title, paired with artist
         - name: artist
-          value: The Weeknd
+          value: 'The Weeknd'
           type: query
-          description: Track artist (required)
+          description: Track artist, paired with title
         - name: album
-          value: After Hours
+          value: 'After Hours'
           type: query
-          description: Optional album name
+          description: Album or release name
+          disabled: true
         - name: duration
           value: '201570'
           type: query
-          description: Optional track duration from 1 to 86400000 ms, rounded to the nearest millisecond
+          description: Duration in integer milliseconds
+          disabled: true
         - name: isrc
-          value: ''
+          value: 'USABC2600001'
           type: query
+          description: Compact or hyphenated recording ISRC
           disabled: true
-          description: Optional 12-character ISRC
-        - name: format
-          value: lrc
-          type: query
-          description: Target format (plain, lrc, elrc, ttml, structured)
         - name: provider
-          value: lrclib
+          value: 'lrclib'
           type: query
+          description: Optional available lyrics provider (lrclib)
           disabled: true
-          description: Optional provider override (lrcred, lrclib, qqmusic, kugou, applemusic, spotify, deezer, musixmatch, betterlyrics, paxsenix, lyricsplus, kpoe, simpmusic)
-        - name: videoId
-          value: ''
+        - name: format
+          value: 'lrc'
           type: query
+          description: Output format (text, lrc, elrc, ttml, structured)
           disabled: true
-          description: Optional YouTube video ID (required when querying simpmusic directly)
+        - name: sync
+          value: 'line'
+          type: query
+          description: Required synchronization level when compatible with the format
+          disabled: true
 settings:
     encodeUrl: true
     timeout: 0
@@ -51,14 +54,12 @@ settings:
     maxRedirects: 5
     forwardAuthorizationHeader: true
 docs: |
-    # Get Lyrics
+    # Look up lyrics by track metadata or ISRC
 
     `GET /api/lyrics`
 
-    Searches configured providers across direct, credential-gated, and fallback tiers, selects the best matching candidate for the requested `format` (`plain`, `lrc`, `elrc`, `ttml`, `structured`), and returns only that format without duplicating representations.
+    Supply title and artist together or use a recording ISRC. Album and duration can help distinguish editions. With no provider override, Sargam selects from available sources.
 
-    ## Response
-    - `data.lyrics`: `{ format, sync_level, content }` for text formats or `{ format: 'structured', sync_level, lines }` for structured JSON
-    - `data.meta`: `provider`, `upstream_source`, `provider_id`, track metadata (`title`, `artist`, `album`, `duration_ms`, `isrc`), `language`, `is_rtl`, `instrumental`, `songwriters`, `copyright`, `license`, `agents`, `sections`, `translations`
-    - Explicit `?provider=` errors: `501` if unconfigured, `400` if `videoId` is required (`simpmusic`) but missing, `404` if format is unsupported or not found
-    - Upstream failures return `502`, and timeouts return `504`, when no provider can fulfill the request.
+    A successful result has `data.lyrics` and `data.meta`. Output timing is reported in `lyrics.sync_level` and `lyrics.sync_levels`. The source timing is reported in `meta.source_sync_levels`. A structured response retains all source lines and timing layers.
+
+    Invalid input returns 400. A missing track or source returns 404. A matched track with unavailable format or timing returns 406. When no source is ready, automatic lookup returns 503.

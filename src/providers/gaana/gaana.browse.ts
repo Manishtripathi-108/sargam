@@ -18,7 +18,7 @@ import type {
 import { safeParseNumber } from '../../utils/common.utils';
 import { AppError, assertData } from '../../utils/error.utils';
 import { createPaginatedResponse } from '../../utils/pagination.utils';
-import type { Pagination } from '../../validators/common.validators';
+import type { Pagination } from '../../validators/pagination.validators';
 import { readOffsetPage } from '../shared/pagination.reader';
 import { gaanaApiClient, gaanaClient, gaanaV2Client } from './gaana.client';
 import {
