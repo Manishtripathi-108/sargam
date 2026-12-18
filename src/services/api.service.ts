@@ -177,13 +177,16 @@ const QUERY_PARAMS = {
     stationSongs: extractQueryParams(stationSongsQuery, {
         language: 'Radio station language',
     }),
+    // The shared schema can also carry an ISRC alone. The active adapter requires both fields.
     lyrics: extractQueryParams(lyricsQuery, {
-        title: 'Track title. Provide with artist unless using an ISRC alone.',
-        artist: 'Track artist. Provide with title unless using an ISRC alone.',
-    }),
+        title: 'Track title',
+        artist: 'Track artist',
+        isrc: 'Optional recording identifier. LRCLIB cannot look up or verify an ISRC.',
+    }).map((param) => (param.name === 'title' || param.name === 'artist' ? { ...param, required: true } : param)),
     lyricsSearch: extractQueryParams(lyricsSearchQuery, {
         title: 'Track title',
         artist: 'Optional track artist',
+        isrc: 'Optional recording identifier. LRCLIB cannot search by ISRC.',
     }),
     lyricsTrack: extractQueryParams(lyricsTrackQuery),
 } as const;
@@ -729,7 +732,7 @@ const getLyricsFeature = (): ApiFeature => {
             {
                 method: 'GET',
                 path: '/api/lyrics',
-                description: 'Look up lyrics by track metadata or ISRC',
+                description: 'Look up lyrics by track title and artist',
                 queryParams: QUERY_PARAMS.lyrics.map(cloneQueryParam),
                 providers,
                 lyricsProviders: supportFor('lookup'),

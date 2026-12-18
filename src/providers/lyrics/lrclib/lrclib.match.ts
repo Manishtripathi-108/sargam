@@ -1,5 +1,4 @@
 import type { LyricsTrack } from '../../../types/core/lyrics.model';
-import type { LrclibRecord } from './lrclib.response';
 
 const normalize = (text: string) =>
     text
@@ -8,19 +7,19 @@ const normalize = (text: string) =>
         .replace(/[\p{P}\s]+/gu, ' ')
         .trim();
 
-export function matchesDuration(seconds?: number | null, durationMs?: number): boolean {
-    return durationMs === undefined || (seconds != null && Math.abs(seconds * 1000 - durationMs) <= 2000);
+export function matchesDuration(actual?: number, expected?: number): boolean {
+    return expected === undefined || (actual !== undefined && Math.abs(actual - expected) <= 2000);
 }
 
 /** Keep edition markers and require the requested artist. An ISRC cannot be confirmed by LRCLIB. */
-export function matchesTrack(track: LyricsTrack, record: LrclibRecord): boolean {
+export function matchesTrack(track: LyricsTrack, record: LyricsTrack): boolean {
     const title = normalize(track.title);
     const artist = normalize(track.artist);
-    if (!title || !artist || title !== normalize(record.trackName)) return false;
-    if (!matchesDuration(record.duration, track.duration_ms)) return false;
-    if (track.album && record.albumName && normalize(track.album) !== normalize(record.albumName)) return false;
+    if (!title || !artist || title !== normalize(record.title)) return false;
+    if (!matchesDuration(record.duration_ms, track.duration_ms)) return false;
+    if (track.album && (!record.album || normalize(track.album) !== normalize(record.album))) return false;
     return (
-        normalize(record.artistName) === artist ||
-        record.artistName.split(/\s*(?:[,;]|\sfeat\.?\s|\sft\.?\s)\s*/iu).some((name) => normalize(name) === artist)
+        normalize(record.artist) === artist ||
+        record.artist.split(/\s*(?:[,;]|\sfeat\.?\s|\sft\.?\s)\s*/iu).some((name) => normalize(name) === artist)
     );
 }

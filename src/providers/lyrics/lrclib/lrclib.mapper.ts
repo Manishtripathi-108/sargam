@@ -7,16 +7,30 @@ import type {
 } from '../../../types/core/lyrics.model';
 import { AppError } from '../../../utils/error.utils';
 import { markInstrumentalGaps } from '../../../utils/lyrics/gaps.utils';
+import { matchesTrack } from './lrclib.match';
 import { parseLrc, parseLyricsfile, parseTimedLine } from './lrclib.parser';
-import type { LrclibRecord, LrclibSummary } from './lrclib.response';
+import type { LrclibRecord, LrclibSummary, Lyricsfile } from './lrclib.response';
 
-function mapTrack(record: LrclibRecord, durationMs?: number | null): LyricsTrack {
-    return {
+export function mapTrack(record: LrclibRecord, metadata?: Lyricsfile['metadata']): LyricsTrack {
+    const track: LyricsTrack = {
         title: record.trackName,
         artist: record.artistName,
         album: record.albumName?.trim() || undefined,
-        duration_ms: durationMs || (record.duration ? Math.round(record.duration * 1000) : undefined),
+        duration_ms: record.duration == null ? undefined : Math.round(record.duration * 1000),
     };
+    // The embedded file can have more precise timing, but it must describe the same recording.
+    if (metadata) {
+        const identity = {
+            title: metadata.title,
+            artist: metadata.artist,
+            album: track.album && metadata.album ? metadata.album : undefined,
+            duration_ms: record.duration == null ? undefined : (metadata.duration_ms ?? undefined),
+        };
+        if (!matchesTrack(identity, track)) throw new AppError('LRCLIB Lyricsfile does not match the record', 502);
+        track.album ??= metadata.album || undefined;
+        track.duration_ms = metadata.duration_ms ?? track.duration_ms;
+    }
+    return track;
 }
 
 /** V2 reports availability without transferring lyrics. Preserve unknown availability by omitting levels. */
@@ -37,11 +51,12 @@ export function mapCandidate(record: LrclibSummary): LyricsCandidate {
 /** Prefer native millisecond lines even for line-only tracks. LRC drops supplied line ends. */
 export function mapDocument(record: LrclibRecord): LyricsDocument {
     const file = parseLyricsfile(record.lyricsfile);
+    const track = mapTrack(record, file?.metadata);
     const instrumental = record.instrumental || file?.metadata.instrumental === true;
     let lines: readonly LyricsLine[] = [];
     if (!instrumental) {
-        if (file?.lines?.length) lines = file.lines.map(parseTimedLine);
-        if (!lines.length && record.syncedLyrics) lines = parseLrc(record.syncedLyrics);
+        if (file?.lines?.some((line) => line.text.trim())) lines = file.lines.map(parseTimedLine);
+        else if (record.syncedLyrics) lines = parseLrc(record.syncedLyrics);
         if (lines.some((line) => line.text.trim())) {
             lines = markInstrumentalGaps(lines);
         } else {
@@ -51,7 +66,7 @@ export function mapDocument(record: LrclibRecord): LyricsDocument {
         }
     }
     return {
-        track: mapTrack(record, file?.metadata.duration_ms),
+        track,
         source: { id: String(record.id) },
         instrumental,
         lines,

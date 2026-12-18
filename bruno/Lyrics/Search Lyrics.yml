@@ -30,7 +30,7 @@ http:
         - name: isrc
           value: 'USABC2600001'
           type: query
-          description: Optional compact or hyphenated recording ISRC
+          description: Optional recording identifier. LRCLIB cannot search by ISRC.
           disabled: true
         - name: provider
           value: 'lrclib'

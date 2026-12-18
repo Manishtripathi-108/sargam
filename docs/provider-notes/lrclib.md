@@ -6,20 +6,24 @@ LRCLIB is the first active dedicated lyrics provider. Use `provider=lrclib`. No 
 
 ```mermaid
 flowchart TD
-    A["GET /api/lyrics"] --> B["lyricsQuery validates title, artist and duration_ms"]
-    B --> C["getLyrics → resolveLyricsProvider → lookup"]
+    A["GET /api/lyrics"] --> B["lyricsQuery validates query and output"]
+    B --> C["getLyrics resolves LRCLIB → lookup requires title and artist"]
     C --> D["GET /api/get with duration in seconds"]
-    D --> E{"matchesTrack?"}
-    E -->|yes| F["mapDocument"]
+    D --> E{"verifiedDocument matches the request?"}
+    E -->|yes| F{"A fully word-timed line or instrumental?"}
     E -->|miss| G["GET /api/v2/search"]
-    G --> H["Verify candidates and pick one recording"]
-    H -->|none| X["404"]
-    H -->|match| I["GET /api/get/{id} and verify record"]
-    I --> F
-    F --> J["parseLyricsfile → parseTimedLine → markInstrumentalGaps"]
-    J --> K["LyricsDocument"]
+    F -->|yes| K["Best verified LyricsDocument"]
+    F -->|no| G
+    G --> H{"Another matching ID with potentially richer timing?"}
+    H -->|yes| I["GET /api/get/{id} → verify ID and recording"]
+    I --> J["Keep the document only if its actual timing improves"]
+    J --> H
+    H -->|no| P{"Any verified document?"}
+    P -->|no| X["404"]
+    P -->|yes| K
     K --> L["renderLyrics → convertLyrics"]
-    L --> M["text, lrc, elrc, ttml or structured"]
+    L -->|unavailable| Y["406"]
+    L -->|available| M["text, lrc, elrc, ttml or structured"]
     M --> N["successPlugin wraps lyrics and meta"]
 ```
 
@@ -30,17 +34,26 @@ flowchart TD
 | `GET /api/lyrics/tracks/390?provider=lrclib&format=elrc&sync=word`                                                 | Accept a positive decimal record ID. Fetch the v1 record, check the returned ID, normalize and render.                                                                                                      |
 | `GET /api/lyrics/providers`                                                                                        | Read provider details locally. LRCLIB supports plain, line and word timing. A particular recording may have fewer levels.                                                                                   |
 
-LRCLIB requires a title and artist for metadata lookup. An ISRC alone returns 400. When supplied with metadata, an ISRC cannot be used as evidence or copied into the matched track. LRCLIB's documented signature accepts durations from 1 to 3600 seconds. Outside that interval omit the upstream parameter and still verify the returned duration locally. Maintain edition markers and verify artist, title, available album data and the two-second duration tolerance. Prefer word timing among matching fallback candidates and verify the selected ID again.
+LRCLIB requires a title and artist for metadata lookup. An ISRC alone returns 400. When supplied with metadata, an ISRC cannot be used as evidence or copied into the matched track. LRCLIB's documented signature accepts durations from 1 to 3600 seconds. Outside that interval omit the upstream parameter and still verify the returned duration locally.
+
+### Selecting a recording
+
+- `verifiedDocument` checks the JSON signature before parsing the file. The requested album must match when supplied. Keep edition markers in the title. Check a supplied duration against both the outer record and the normalized duration within 2000 ms.
+- Return a verified instrumental record or one with at least one complete, sequential word layer immediately. For a plain, line-only or partially timed hit, keep that document while checking one page of v2 summaries. Use the matched album and duration to avoid switching editions. A direct miss uses the requested metadata.
+- Check word candidates before line candidates, then plain candidates. Keep the provider's order within a level. Skip the original ID and candidates that cannot improve the result. A stale 404, a mismatched recording or overstated availability leaves the best verified result intact. An unexpected ID or malformed response raises 502. Stop at a complete word layer or when no improvement is possible.
+- Both lookup and enhanced LRC use `hasSequentialSpans` to check whether at least one line has a complete, ordered layer. A partial layer still outranks line-only timing and still counts as `word` in structured output. This comparison adds no new public sync level.
+- A search flag only prioritizes requests. Only aligned word spans count as word timing in a document. Always select the source before converting, even for text requests. A direct ID request fetches just that ID.
 
 ## Source and timing
 
 Use the [LRCLIB API reference](https://lrclib.net/docs.txt) and the [Lyricsfile 1.0 draft](https://github.com/tranxuanthang/lyricsfile/blob/main/SPECIFICATION.md). The [server architecture](https://github.com/tranxuanthang/lrclib/blob/main/ARCHITECTURE.md) describes converting some legacy LRC rows to Lyricsfile. Source bounds may therefore represent display intervals rather than measured audio.
 
-1. Validate the v1 JSON record. Convert its numeric ID to a provider-scoped string. Prefer the precise Lyricsfile `metadata.duration_ms` over the record's seconds field. Keep language and instrumental status when present.
-2. Parse the YAML once, with duplicate-key checks, restricted tags, no alias expansion and size and depth limits. Use timed lines even when `hasWordSync` is false. For absent or unsupported Lyricsfile data, try timestamped LRC and then plain text. A confirmed instrumental recording may have an empty line list.
-3. Retain line timing and word timing independently. Each word supplies its own text and absolute millisecond bounds. Match words left to right against the original line, including Unicode and whitespace. Keep the line when the word sequence cannot be aligned. Never infer syllables from short fragments.
-4. When every aligned word supplies an end, the greatest word end can close a line missing its own end. Preserve any explicit line end. Missing word ends remain unknown because words may overlap or leave gaps. The draft leaves `offset_ms` semantics unresolved, so do not shift timestamps.
-5. Use `markInstrumentalGaps` before attaching line references. Insert a single `♪` with `role: 'instrumental'` between timed vocals separated by at least 4000 ms. Use the latest active end across overlapping lines. A timed blank can supply a break boundary. A long distance between starts alone is insufficient. A cue describes a break in the supplied vocal timings, without claiming audio analysis or marking the whole track instrumental.
+1. Validate the v1 JSON record and convert its numeric ID to a provider-scoped string. In `mapDocument`, call `parseLyricsfile` once with duplicate-key checks, restricted tags, no alias expansion and size and depth limits. Malformed YAML and invalid 1.0 timing return 502, even when another format exists.
+2. `mapTrack` compares the file's required title and primary artist with the outer record. Check album and duration when both sources supply them. Reject conflicts with 502 before trusting the file's more precise `duration_ms`, language or instrumental flag.
+3. Prefer native timed lines even when `hasWordSync` is false. A missing file, unsupported version or blank-only line list permits timestamped LRC, then plain text. Keep timed blanks among real lines. A confirmed instrumental recording may have an empty line list.
+4. `parseTimedLine` matches words left to right using UTF-16 offsets. Preserve every unambiguous span even when some text has no timing. For example, if only “Hello ” in “Hello world” is timed, structured output and TTML keep that range. The line has no derived end and cannot supply inline eLRC timing. Never infer syllables from short fragments.
+5. Only a fully aligned sequence covering the line with every word end supplied can close a line missing its own end. Use the latest word end across overlaps. Preserve explicit line ends and leave missing word ends unknown. The draft leaves `offset_ms` semantics unresolved, so do not shift timestamps.
+6. Run `markInstrumentalGaps` before attaching line references. Insert one `♪` with `role: 'instrumental'` between vocals separated by at least 4000 ms. Use the latest known vocal end. Any unresolved overlapping vocal blocks a cue until a timed blank or explicit music cue establishes a break. A cue describes a gap in supplied vocal timing. It makes no claim about audio analysis or the entire recording.
 
 ### Worked example
 

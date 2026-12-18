@@ -35,5 +35,5 @@ export function convertLyrics(document: LyricsDocument, { format, sync }: Lyrics
     }
 }
 
-export { getLyricsSyncLevels } from './lyrics/timing.utils';
+export { getLyricsSyncLevels, hasSequentialSpans } from './lyrics/timing.utils';
 export { markInstrumentalGaps } from './lyrics/gaps.utils';

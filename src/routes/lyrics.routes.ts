@@ -22,7 +22,7 @@ const lyricsRoutes: FastifyPluginAsync = async (app) => {
             schema: {
                 querystring: lyricsQuery,
                 tags: ['lyrics'],
-                summary: 'Look up lyrics by track metadata or ISRC',
+                summary: 'Look up lyrics by track title and artist',
             },
         },
         async ({ query: { provider, track, ...output } }) => getLyrics(track, output, provider)

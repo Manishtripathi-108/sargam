@@ -94,6 +94,35 @@ Use only the files a provider needs. An adapter must complete track matching bef
 - Simplified `LyricsDocument` consumers and removed request cancellation from the lyrics routes, service, and provider actions. Span bounds changed from `from` and `to` to `text_start` and `text_end`. Consumers should use `lyrics.sync_levels` for rendered timing and request `structured` for a complete view. The converter now returns the payload directly.
 - Verified the simplified contracts with 17 passing local tests. Coverage includes single-argument provider calls, search candidate identity, exact response fields, overlapping layers, end-only timing, and UTF-16 boundaries. Type checking, lint, the standalone build, and all five lyrics Bruno YAML checks passed. Parsed generated TTML independently to verify namespaces, speaker references, escaping, and relative times. Rechecked all 68 archive checksums and Git exclusion. No live provider was added or queried.
 
+## Plan audit, 2026-12-18
+
+The staged implementation follows the route, single-provider, canonical document and shared conversion boundaries. The [LRCLIB record reference](https://lrclib.net/docs.txt) places word timing in YAML inside a JSON field. Only the LRCLIB parser imports `yaml`. The lockfile already contained 2.9.1 through Swagger. Declaring it directly makes the runtime dependency explicit. Zod validates the decoded values.
+
+Type checking, lint and all 23 existing local tests passed. Additional in-memory fixtures exposed the following issues before the fixes recorded below. The examples are synthetic and do not describe particular live records.
+
+- A line-only signature hit bypassed a word-timed candidate for the same track, artist, album and duration. A word request returned 406 despite successful word retrieval by the other ID.
+- The embedded Lyricsfile title and artist were discarded and its duration overrode the matched record without verification. A 180-second match accepted a conflicting 250-second file.
+- A timed first word followed by untimed text lost its span even in structured output. Complete coverage is necessary for enhanced LRC and derived line ends, but structured output supports partial timing.
+- A simultaneous open-ended lead and a backing line ending at 2000 ms produced a false cue until 8000 ms in one source order. Reversing the two lines suppressed the cue.
+- Negative native timing silently fell back to LRC instead of raising the planned 502. A blank-only native line list also skipped usable LRC and selected plain text.
+- API discovery advertised ISRC-only lookup while LRCLIB required both title and artist.
+
+## Audit follow-up, 2026-12-18
+
+The first eleven new regression cases failed before the fixes. The [updated provider flow](provider-notes/lrclib.md) covers the decisions and examples.
+
+- Lookup keeps a verified direct hit, checks one v2 page for stronger matches when needed and verifies each fetched record. Direct ID retrieval stays exact. This costs a search on weaker hits and a sequential request per promising alternative. Search itself preserves provider order.
+- Check the embedded title, primary artist, album and duration before using native lyrics. Invalid supported data returns 502. Absent or unsupported files and blank-only native lines can fall back to LRC, then plain text.
+- Preserve partial word spans. Only complete coverage with real word ends can close a line. An unresolved overlapping voice blocks an inferred pause until an explicit break. The same behavior applies in either source order.
+- Combining the lookup and partial timing fixtures exposed a further 406 when a partial word hit hid a complete copy. The shared `hasSequentialSpans` check now lets lookup prefer a usable word layer while keeping partial timing when it is the best available. Public sync levels and `LyricsDocument` are unchanged.
+- Discovery, route summaries and Bruno describe the required title and artist. The shared schema can represent ISRC-only queries for other adapters. LRCLIB rejects these with 400 and never confirms an ISRC.
+
+### Verification after the fixes
+
+All 37 local tests passed, including 20 LRCLIB tests (14 added during the audit follow-up). Run `node --env-file=.env --import tsx --test 'src/tests/*.test.ts'` from the project root. The existing Git ignore rule still applies to `src/tests/lrclib.test.ts`, so a fresh checkout will lack these local fixtures. Type checking, ESLint, standalone and Vercel builds, all six Bruno YAML checks and all 68 archive checksum and exclusion checks passed. Environment files and archived sources were left untouched.
+
+The final bundled app returned 275 word spans with ends and three pauses on record 390. Search and direct retrieval returned 259 spans without ends on 8277104. Record 3396226 returned line timing and three pauses. Word eLRC returned 200 on 390 and 406 on 3396226. Both metadata lookup and direct ID retrieval worked for the line-only recording. Live records can change, so the test suite uses synthetic lyrics and mocked HTTP responses.
+
 ## Next session
 
 LRCLIB is the only approved provider. Review its behavior before choosing another provider. Existing consumers must switch the query parameter to `duration_ms`. For any future approved adapter, use its archived source and tests as historical references. Verify its documented behavior and representative payloads independently before adding it to the registry. Evaluate whether the catalog-ID compatibility route should resolve a catalog song to the new metadata lookup or be retired. Revisit permitted caching and latency policy once live source behavior and access terms are known.

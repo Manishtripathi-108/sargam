@@ -25,6 +25,7 @@ export function markInstrumentalGaps(lines: readonly LyricsLine[]): readonly Lyr
         previous = start;
         if (line.role === 'instrumental' || /^[♪♫]+$/u.test(line.text.trim())) {
             hasVocal = false;
+            open = false;
             blank = undefined;
         } else if (!line.text.trim()) {
             if (hasVocal && blank === undefined) blank = result.length;
@@ -39,7 +40,8 @@ export function markInstrumentalGaps(lines: readonly LyricsLine[]): readonly Lyr
             }
             blank = undefined;
             hasVocal = true;
-            open = line.timing?.end_ms === undefined;
+            // A closed backing line cannot establish when an open lead finished, or vice versa.
+            open = (!cue && open) || line.timing?.end_ms === undefined;
             lastEnd = Math.max(lastEnd, line.timing?.end_ms ?? start);
             for (const span of line.spans ?? []) lastEnd = Math.max(lastEnd, span.timing.end_ms ?? 0);
         }

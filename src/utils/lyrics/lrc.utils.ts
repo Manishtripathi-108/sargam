@@ -1,6 +1,6 @@
 import type { LyricsLine, LyricsPayload, LyricsSpan, LyricsSyncLevel } from '../../types/core/lyrics.model';
 import { elrcInlineSyncLevelEnum } from '../../validators/lyrics.validators';
-import { getLyricsSpanLayers, orderedLyricsLevels } from './timing.utils';
+import { getLyricsSpanLayers, hasSequentialSpans, orderedLyricsLevels } from './timing.utils';
 
 const ELRC_PREFERENCE = [...elrcInlineSyncLevelEnum.options].reverse();
 
@@ -15,27 +15,13 @@ function timestamp(ms: number, precision: 2 | 3): string {
     return `${paddedMinutes}:${paddedSeconds}.${fraction}`;
 }
 
-function inlineLayerFits(text: string, start: number, spans: readonly LyricsSpan[]): boolean {
-    let offset = 0;
-    let earliestTime = start;
-    for (const span of spans) {
-        const { start_ms: spanStart, end_ms: spanEnd } = span.timing;
-        if (span.text_start < offset || spanStart === undefined || spanStart < earliestTime) return false;
-        // An A2 timestamp applies to following text. Every non-whitespace run must have a known start.
-        if (text.slice(offset, span.text_start).trim()) return false;
-        offset = span.text_end;
-        earliestTime = spanEnd ?? spanStart;
-    }
-    return !text.slice(offset).trim();
-}
-
 function pickInlineLayer(line: LyricsLine, start: number, requested?: LyricsSyncLevel) {
     if (!line.spans?.length) return undefined;
     const layers = getLyricsSpanLayers(line.spans);
     for (const level of ELRC_PREFERENCE) {
         if (requested && level !== requested) continue;
         const spans = layers.get(level);
-        if (spans && inlineLayerFits(line.text, start, spans)) return spans;
+        if (spans && hasSequentialSpans(line.text, start, spans)) return spans;
     }
     return undefined;
 }

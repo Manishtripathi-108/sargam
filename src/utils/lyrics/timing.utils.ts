@@ -64,6 +64,26 @@ export function getLyricsSyncLevels(document: LyricsDocument): LyricsSyncLevel[]
     return orderedLyricsLevels(levels);
 }
 
+/**
+ * Check whether one ordered layer covers every non-whitespace run with non-overlapping starts and ends.
+ * Partial and overlapping spans remain valid in a structured document.
+ *
+ * @example
+ * hasSequentialSpans('Hi all', 0, [{ level: 'word', text_start: 0, text_end: 2, timing: { start_ms: 0 } }]); // false
+ */
+export function hasSequentialSpans(text: string, start: number, spans: readonly LyricsSpan[]): boolean {
+    let offset = 0;
+    let earliestTime = start;
+    for (const span of spans) {
+        const { start_ms: spanStart, end_ms: spanEnd } = span.timing;
+        if (span.text_start < offset || spanStart === undefined || spanStart < earliestTime) return false;
+        if (text.slice(offset, span.text_start).trim()) return false;
+        offset = span.text_end;
+        earliestTime = spanEnd ?? spanStart;
+    }
+    return spans.length > 0 && !text.slice(offset).trim();
+}
+
 /** Groups source spans by level and orders them by text offset for one-pass rendering. */
 export function getLyricsSpanLayers(spans: readonly LyricsSpan[]): Map<LyricsSpan['level'], LyricsSpan[]> {
     const layers = new Map<LyricsSpan['level'], LyricsSpan[]>();

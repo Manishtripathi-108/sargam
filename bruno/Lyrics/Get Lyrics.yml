@@ -2,7 +2,7 @@ info:
     name: Get Lyrics
     type: http
     seq: 1
-    description: Look up lyrics by track metadata or ISRC
+    description: Look up lyrics by track title and artist
     tags:
         - lyrics
 http:
@@ -12,11 +12,11 @@ http:
         - name: title
           value: 'Blinding Lights'
           type: query
-          description: Track title, paired with artist
+          description: Required track title
         - name: artist
           value: 'The Weeknd'
           type: query
-          description: Track artist, paired with title
+          description: Required track artist
         - name: album
           value: 'After Hours'
           type: query
@@ -30,7 +30,7 @@ http:
         - name: isrc
           value: 'USABC2600001'
           type: query
-          description: Compact or hyphenated recording ISRC
+          description: Optional recording identifier. LRCLIB cannot look up or verify an ISRC.
           disabled: true
         - name: provider
           value: 'lrclib'
@@ -53,7 +53,7 @@ settings:
     maxRedirects: 5
     forwardAuthorizationHeader: true
 docs: |
-    # Look up lyrics by track metadata or ISRC
+    # Look up lyrics by track title and artist
 
     `GET /api/lyrics`
 

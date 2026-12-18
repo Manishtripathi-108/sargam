@@ -3,19 +3,22 @@ import { AppError } from '../../../utils/error.utils';
 import { lyricsfileSchema, type Lyricsfile, type TimedLine } from './lrclib.response';
 import { parseDocument, visit } from 'yaml';
 
-/** Read a single bounded Lyricsfile. Ignore unsupported files when another representation is available. */
+/** Only absent files and unsupported versions allow fallback. Corrupt native data is an upstream error. */
 export function parseLyricsfile(raw?: string | null): Lyricsfile | undefined {
-    if (!raw || raw.length > 1_000_000) return undefined;
+    if (!raw) return undefined;
+    if (raw.length > 1_000_000) throw new AppError('LRCLIB Lyricsfile exceeds size limit', 502);
     try {
         const yaml = parseDocument(raw, { prettyErrors: false, resolveKnownTags: false });
-        if (yaml.errors.length || yaml.warnings.length) return undefined;
+        if (yaml.errors.length || yaml.warnings.length) throw new AppError('Invalid LRCLIB Lyricsfile', 502);
+        const version = yaml.get('version');
+        if (typeof version === 'string' && version !== '1.0') return undefined;
         visit(yaml, {
             Value(_, node, path) {
                 if (path.length > 16 || node.tag) throw new AppError('Invalid LRCLIB Lyricsfile structure', 502);
             },
         });
         const data: unknown = yaml.toJS({ maxAliasCount: 0 });
-        return lyricsfileSchema.safeParse(data).data;
+        return lyricsfileSchema.parse(data);
     } catch (error) {
         // A corrupt or deeply nested YAML document must never leak parser messages or lyric text.
         if (error instanceof AppError) throw error;
@@ -23,49 +26,41 @@ export function parseLyricsfile(raw?: string | null): Lyricsfile | undefined {
     }
 }
 
-/** Match word text in order. Only intervening whitespace may be absent from the timed tokens. */
-function wordSpans({ text, words }: TimedLine): LyricsSpan[] | undefined {
-    if (!words?.length) return undefined;
+/** Keep aligned spans even on a partial line. Only complete coverage with known ends can close the line. */
+export function parseTimedLine({ text, words, start_ms, end_ms }: TimedLine): LyricsLine {
+    const line: LyricsLine = { text, timing: { start_ms, end_ms: end_ms ?? undefined } };
+    if (!words?.length) return line;
+
     const spans: LyricsSpan[] = [];
     let offset = 0;
+    let complete = true;
+    let latestEnd = 0;
     for (const word of words) {
-        if (!word.text) continue;
-        if (!text.startsWith(word.text, offset)) {
-            while (offset < text.length && /\s/u.test(text[offset])) offset++;
-            if (!text.startsWith(word.text, offset)) return undefined;
+        const start = word.text ? text.indexOf(word.text, offset) : -1;
+        if (start < 0) {
+            complete = false;
+            continue;
         }
-        const end = offset + word.text.length;
+        if (start > offset && text.slice(offset, start).trim()) {
+            complete = false;
+            // After a gap the same word may refer to multiple positions. Do not guess which one.
+            if (text.indexOf(word.text, start + 1) !== -1) continue;
+        }
+        offset = start + word.text.length;
         spans.push({
             level: 'word',
-            text_start: offset,
-            text_end: end,
+            text_start: start,
+            text_end: offset,
             timing: { start_ms: word.start_ms, end_ms: word.end_ms ?? undefined },
         });
-        offset = end;
+        if (word.end_ms == null) complete = false;
+        else latestEnd = Math.max(latestEnd, word.end_ms);
     }
-    return spans.length && !text.slice(offset).trim() ? spans : undefined;
-}
-
-/** Retain line and word bounds independently. Complete word coverage can supply a missing line end. */
-export function parseTimedLine(line: TimedLine): LyricsLine {
-    const spans = wordSpans(line);
-    let end = line.end_ms ?? undefined;
-    if (end === undefined && spans) {
-        let latest = 0;
-        for (const span of spans) {
-            if (span.timing.end_ms === undefined) {
-                latest = 0;
-                break;
-            }
-            latest = Math.max(latest, span.timing.end_ms);
-        }
-        if (latest > line.start_ms) end = latest;
+    if (spans.length) line.spans = spans;
+    if (end_ms == null && complete && !text.slice(offset).trim() && latestEnd > start_ms) {
+        line.timing = { start_ms, end_ms: latestEnd };
     }
-    return {
-        text: line.text,
-        timing: { start_ms: line.start_ms, end_ms: end },
-        spans,
-    };
+    return line;
 }
 
 /** Decode the line-only fallback. Repeated timestamps share text and timed blanks mark pauses. */

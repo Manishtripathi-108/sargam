@@ -36,6 +36,9 @@ const segment = z
 export const lyricsfileSchema = z.object({
     version: z.literal('1.0'),
     metadata: z.object({
+        title: z.string().trim().min(1),
+        artist: z.string().trim().min(1),
+        album: z.string().trim().nullish(),
         duration_ms: z.int().nonnegative().nullish(),
         language: z.string().nullish(),
         instrumental: z.boolean().optional(),
