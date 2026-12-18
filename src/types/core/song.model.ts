@@ -105,7 +105,7 @@ export type Song = Prettify<
         key_scale: 'major' | 'minor' | null;
         /** Track loudness gain adjustment in dB for volume normalization. */
         replay_gain: number | null;
-        /** True-peak amplitude (`0`–`1`+) for ReplayGain headroom limiting. */
+        /** True-peak amplitude (`0`-`1`+) for ReplayGain headroom limiting. */
         peak: number | null;
         isrc: string | null;
         label: string | null;

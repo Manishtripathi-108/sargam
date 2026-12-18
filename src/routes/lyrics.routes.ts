@@ -1,10 +1,10 @@
 import { getLyrics, getLyricsById, getLyricsProviders, searchLyrics } from '../services/lyrics.service';
 import {
-    lyricsOutputQuery,
     lyricsProvidersQuery,
     lyricsQuery,
     lyricsSearchQuery,
     lyricsTrackParams,
+    lyricsTrackQuery,
 } from '../validators/lyrics.validators';
 import type { FastifyPluginAsync } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -25,7 +25,7 @@ const lyricsRoutes: FastifyPluginAsync = async (app) => {
                 summary: 'Look up lyrics by track metadata or ISRC',
             },
         },
-        async ({ query, signal, log }) => getLyrics(query, { signal, log })
+        async ({ query: { provider, track, ...output } }) => getLyrics(track, output, provider)
     );
 
     api.get(
@@ -37,20 +37,20 @@ const lyricsRoutes: FastifyPluginAsync = async (app) => {
                 summary: 'Search for lyrics track candidates',
             },
         },
-        async ({ query, signal, log }) => searchLyrics(query, { signal, log })
+        async ({ query: { provider, ...query } }) => searchLyrics(query, provider)
     );
 
     api.get(
-        '/lyrics/tracks/:provider/:id',
+        '/lyrics/tracks/:id',
         {
             schema: {
                 params: lyricsTrackParams,
-                querystring: lyricsOutputQuery,
+                querystring: lyricsTrackQuery,
                 tags: ['lyrics'],
                 summary: 'Retrieve lyrics by provider and track ID',
             },
         },
-        async ({ params, query, signal, log }) => getLyricsById(params, query, { signal, log })
+        async ({ params: { id }, query: { provider, ...output } }) => getLyricsById(id, output, provider)
     );
 
     api.get(

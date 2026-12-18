@@ -17,50 +17,58 @@ export interface LyricsTrack {
 }
 
 /** A metadata lookup requires an ISRC or both a title and an artist. */
-export type LyricsTrackIdentity = Partial<LyricsTrack> &
-    (Pick<LyricsTrack, 'title' | 'artist'> | Required<Pick<LyricsTrack, 'isrc'>>);
+export type LyricsTrackIdentity = LyricsTrack | (Partial<LyricsTrack> & { isrc: string });
 
-/** Absolute source timing in milliseconds. Omitted bounds are unknown. */
+/** Absolute milliseconds from the start of the recording. Preserve fractions and omit unknown bounds. */
 export type LyricsTiming = { start_ms: number; end_ms?: number } | { start_ms?: number; end_ms: number };
 
-/** Source timing for a half-open range of UTF-16 offsets into its line. Different levels may overlap. */
+/** A timed part of a line. Spans at different levels can cover the same text. */
 export interface LyricsSpan {
     level: LyricsSpanLevel;
-    from: number;
-    to: number;
+    /** Inclusive UTF-16 offset into the original line text. */
+    text_start: number;
+    /** Exclusive UTF-16 offset, as in `line.text.slice(text_start, text_end)`. */
+    text_end: number;
     timing: LyricsTiming;
 }
 
 /** A source lyric or instrumental cue, in source reading order. Lines may overlap in time. */
 export interface LyricsLine {
+    /** Original spacing and punctuation, without markup or timing tags. */
     text: string;
     timing?: LyricsTiming;
+    /** Inline timing can exist even when the line has no timing of its own. */
     spans?: readonly LyricsSpan[];
     role?: 'lead' | 'background' | 'instrumental';
+    /** References to singers or speakers in the document's annotations. */
     agent_ids?: readonly string[];
-    /** Index of the associated lead line, if the source explicitly associates the vocals. */
+    /** Zero-based lead line index when the source links a backing vocal to it. */
     parent_line_index?: number;
 }
 
+/** A singer, speaker, or group identified within one document. */
 export interface LyricsAgent {
     id: string;
     name?: string;
     type?: 'person' | 'character' | 'group' | 'organization' | 'other';
 }
 
+/** A source label such as verse or chorus. Its timing applies only to the section. */
 export interface LyricsSection {
     name: string;
     timing?: LyricsTiming;
-    /** Line indices in the canonical document. */
+    /** Zero-based indices into the canonical lines. */
     line_indices?: readonly number[];
 }
 
+/** Alternate text keyed to the original lines so their timing and offsets stay intact. */
 export interface LyricsLocalization {
     kind: 'translation' | 'transliteration';
     language?: string;
     lines: readonly { line_index: number; text: string }[];
 }
 
+/** Record provenance and rights information supplied by the source. */
 export interface LyricsAttribution {
     /** Source-scoped ID of the retrieved record, when available. */
     id?: string;
@@ -71,6 +79,7 @@ export interface LyricsAttribution {
     songwriters?: readonly string[];
 }
 
+/** Optional context shared by the document's lines. */
 export interface LyricsAnnotations {
     language?: string;
     direction?: 'ltr' | 'rtl';
@@ -79,59 +88,59 @@ export interface LyricsAnnotations {
     localizations?: readonly LyricsLocalization[];
 }
 
-/** An adapter's canonical result. Timing labels are derived from the annotated source ranges. */
+/** Canonical provider result. Keep every supplied timing layer in the original reading order. */
 export interface LyricsDocument {
     track: LyricsTrack;
     source?: LyricsAttribution;
+    /** An explicit instrumental recording may have no lines. Omit when unknown. */
     instrumental?: boolean;
     lines: readonly LyricsLine[];
     annotations?: LyricsAnnotations;
 }
 
+/** A requested level must be present. Structured output always retains the other layers too. */
 export interface LyricsOutputOptions {
     format: LyricsFormat;
     sync?: LyricsSyncLevel;
 }
 
-type LyricsOutputTiming = {
-    /** Finest explicit timing encoded in this representation. */
-    sync_level: LyricsSyncLevel;
+/** Structured lyrics expose the canonical lines. All other formats contain serialized text. */
+export type LyricsPayload = {
+    /** Emitted levels from coarsest to finest, or `['plain']` for untimed output. */
     sync_levels: readonly LyricsSyncLevel[];
-};
+} & (
+    | { format: 'structured'; lines: LyricsDocument['lines'] }
+    | { format: Exclude<LyricsFormat, 'structured'>; content: string }
+);
 
-export type LyricsPayload = LyricsOutputTiming &
-    (
-        | { format: 'structured'; lines: LyricsDocument['lines'] }
-        | { format: Exclude<LyricsFormat, 'structured'>; content: string }
-    );
-
+/** Shared response for a recording lookup and retrieval by provider ID. */
 export interface LyricsResponse {
     lyrics: LyricsPayload;
     meta: {
         track: LyricsTrack;
         source: LyricsAttribution & { provider: LyricsProviderId };
         instrumental?: boolean;
-        source_sync_levels: readonly LyricsSyncLevel[];
         annotations?: LyricsAnnotations;
-        partial: boolean;
     };
 }
 
-/** A lightweight candidate reference that resolves through its own provider and ID. */
+/** Use the provider and ID together to retrieve the matching lyrics. */
 export interface LyricsCandidate {
     id: string;
+    provider: LyricsProviderId;
     track: LyricsTrack;
     instrumental?: boolean;
+    /** Omit when search results do not specify the available timing. */
     sync_levels?: readonly LyricsSyncLevel[];
 }
 
+/** Candidates in provider relevance order. Total counts the returned items after applying the limit. */
 export interface LyricsSearchResponse {
-    items: (LyricsCandidate & { provider: LyricsProviderId })[];
+    items: readonly LyricsCandidate[];
     total: number;
-    /** Some eligible sources failed or timed out. */
-    partial: boolean;
 }
 
+/** Discovery reports provider capabilities. Individual recordings may offer fewer levels. */
 export interface LyricsProviderInfo {
     id: LyricsProviderId;
     name: string;

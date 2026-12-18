@@ -12,7 +12,7 @@ http:
         - name: limit
           value: '20'
           type: query
-          description: Items per page (`1`–`100`, integer). Server defaults to `10`.
+          description: Items per page (`1`-`100`, integer). Server defaults to `10`.
         - name: offset
           value: '0'
           type: query
@@ -38,7 +38,7 @@ docs: |
     Returns paginated genre categories (`Paginated<BrowseCategory>`).
 
     ### Query Parameters
-    - `limit`: Items per page (`1`–`100`, integer). Server defaults to `10`.
+    - `limit`: Items per page (`1`-`100`, integer). Server defaults to `10`.
     - `offset`: Zero-based item offset (`>= 0`, safe integer). Server defaults to `0` and derives `page = Math.floor(offset / limit) + 1`.
     - `provider`: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
 

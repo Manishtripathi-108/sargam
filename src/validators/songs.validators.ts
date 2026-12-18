@@ -29,7 +29,7 @@ const parseUniqueBatchIds = (value: string): string[] =>
     );
 
 /**
- * Batch comma-separated IDs query with provider (explicitly deduplicates IDs, 1–50 items).
+ * Batch comma-separated IDs query with provider (explicitly deduplicates IDs, 1-50 items).
  */
 export const batchIdsQuery = z.object({
     ids: nonEmptyString('IDs are required')

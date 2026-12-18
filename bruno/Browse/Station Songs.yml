@@ -16,7 +16,7 @@ http:
         - name: limit
           value: '10'
           type: query
-          description: Items per page (`1`–`100`, integer). Server defaults to `10`.
+          description: Items per page (`1`-`100`, integer). Server defaults to `10`.
         - name: provider
           value: '{{provider}}'
           type: query
@@ -35,14 +35,14 @@ docs: |
     **Tags:** `browse`  
     **Providers:** `saavn` only. (`gaana`, `qobuz`, `tidal` return `501`.)
 
-    Creates/queries a featured radio station and returns `Paginated<Song>` bounded by `limit` (`1`–`100`, default `10`).
+    Creates/queries a featured radio station and returns `Paginated<Song>` bounded by `limit` (`1`-`100`, default `10`).
 
     ### Path Parameters
     - `:id` *(required)* - Featured station ID or station name.
 
     ### Query Parameters
     - `language`: Content language filter (e.g., `hindi`, `english`, `punjabi`), where supported by the provider.
-    - `limit`: Items per page (`1`–`100`, integer). Server defaults to `10`.
+    - `limit`: Items per page (`1`-`100`, integer). Server defaults to `10`.
     - `provider`: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
 
     ### Response

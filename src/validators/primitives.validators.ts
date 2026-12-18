@@ -50,6 +50,6 @@ export const nonNegativeInt = (max: number = Number.MAX_SAFE_INTEGER) => safeInt
 export const languageSchema = nonEmptyString('Language must not be empty');
 
 /**
- * Shared release year validation (`1900`–`2100`).
+ * Shared release year validation (`1900`-`2100`).
  */
 export const yearSchema = positiveInt(MIN_RELEASE_YEAR, MAX_RELEASE_YEAR);

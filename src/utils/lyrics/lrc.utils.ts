@@ -1,4 +1,4 @@
-import type { LyricsLine, LyricsSpan, LyricsSyncLevel } from '../../types/core/lyrics.model';
+import type { LyricsLine, LyricsPayload, LyricsSpan, LyricsSyncLevel } from '../../types/core/lyrics.model';
 import { elrcInlineSyncLevelEnum } from '../../validators/lyrics.validators';
 import { getLyricsSpanLayers, orderedLyricsLevels } from './timing.utils';
 
@@ -20,10 +20,10 @@ function inlineLayerFits(text: string, start: number, spans: readonly LyricsSpan
     let earliestTime = start;
     for (const span of spans) {
         const { start_ms: spanStart, end_ms: spanEnd } = span.timing;
-        if (span.from < offset || spanStart === undefined || spanStart < earliestTime) return false;
+        if (span.text_start < offset || spanStart === undefined || spanStart < earliestTime) return false;
         // An A2 timestamp applies to following text. Every non-whitespace run must have a known start.
-        if (text.slice(offset, span.from).trim()) return false;
-        offset = span.to;
+        if (text.slice(offset, span.text_start).trim()) return false;
+        offset = span.text_end;
         earliestTime = spanEnd ?? spanStart;
     }
     return !text.slice(offset).trim();
@@ -46,16 +46,26 @@ function renderInline(text: string, spans: readonly LyricsSpan[]): string {
     for (const span of spans) {
         const start = span.timing.start_ms;
         if (start === undefined) continue;
-        content += text.slice(offset, span.from) + '<' + timestamp(start, 3) + '>' + text.slice(span.from, span.to);
-        offset = span.to;
+        content +=
+            text.slice(offset, span.text_start) +
+            '<' +
+            timestamp(start, 3) +
+            '>' +
+            text.slice(span.text_start, span.text_end);
+        offset = span.text_end;
     }
     content += text.slice(offset);
     const end = spans.at(-1)?.timing.end_ms;
     return end === undefined ? content : content + '<' + timestamp(end, 3) + '>';
 }
 
-/** Plans a line-based LRC or A2 export. Returns null when the source cannot represent the format. */
-export function prepareLrc(lines: readonly LyricsLine[], enhanced: boolean, requested?: LyricsSyncLevel) {
+/** Render LRC or A2 enhanced LRC using only explicit source timestamps. */
+export function renderLrc(
+    lines: readonly LyricsLine[],
+    format: 'lrc' | 'elrc',
+    requested?: LyricsSyncLevel
+): LyricsPayload | null {
+    const enhanced = format === 'elrc';
     const levels = new Set<LyricsSyncLevel>(['line']);
     const rows: { text: string; start: number; spans?: readonly LyricsSpan[] }[] = [];
     for (const line of lines) {
@@ -70,14 +80,14 @@ export function prepareLrc(lines: readonly LyricsLine[], enhanced: boolean, requ
 
     if (rows.length === 0 || (enhanced && levels.size === 1)) return null;
     return {
-        levels: orderedLyricsLevels(levels),
-        render: () =>
-            rows
-                .sort((a, b) => a.start - b.start)
-                .map(
-                    ({ text, start, spans }) =>
-                        '[' + timestamp(start, enhanced ? 3 : 2) + ']' + (spans ? renderInline(text, spans) : text)
-                )
-                .join('\n'),
+        format,
+        sync_levels: orderedLyricsLevels(levels),
+        content: rows
+            .sort((a, b) => a.start - b.start)
+            .map(
+                ({ text, start, spans }) =>
+                    '[' + timestamp(start, enhanced ? 3 : 2) + ']' + (spans ? renderInline(text, spans) : text)
+            )
+            .join('\n'),
     };
 }

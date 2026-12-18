@@ -39,4 +39,4 @@ Vercel uses its native Fastify preset (`vercel.json` with `"framework": "fastify
 
 ## Lyrics API
 
-The lyrics foundation exposes recording lookup, candidate search, retrieval by source track ID, and provider discovery. The registry is empty pending individual provider reviews. See [the architecture and development record](docs/lyrics-architecture.md) for endpoint contracts and the location of the local legacy archive.
+The lyrics API requires a `provider` query parameter for recording lookup, candidate search, and retrieval by source track ID. The provider discovery endpoint lists registered sources and their capabilities. The registry is empty pending individual provider reviews. For endpoint contracts and the local legacy archive, see the [architecture and development record](docs/lyrics-architecture.md).

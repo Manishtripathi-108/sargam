@@ -60,7 +60,7 @@ Request → Route → Service → Provider → External API
 ### 3. Validation & Routes
 
 - Use **Zod schemas** for all route input validation via `fastify-type-provider-zod` (`const api = app.withTypeProvider<ZodTypeProvider>();`)
-- Define schemas and their inferred types in the relevant `src/validators/*.validators.ts` module. Import schemas from their owning module. `src/validators/common.validators.ts` re-exports the existing shared interface for compatibility.
+- Define schemas and their inferred types in the relevant `src/validators/*.validators.ts` module. Import schemas from their owning module.
 - Pagination (`limit` 1..100 default `10`, `offset` >= 0 default `0`, derived `page`), `link` (required `link` query param, no `url` alias), and deduplicated `batchIdsQuery` are validated once in Zod
 - Compose schemas with shared primitives/builders (`createPaginatedQuery`) instead of duplicating defaults or page math
 - Every route must define `schema.tags` and `schema.summary`, destructure `req.params` and `{ provider, ...query } = req.query` consistently, and never leak `provider` or use inline `req.query.*` repetition

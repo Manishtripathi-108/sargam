@@ -7,7 +7,7 @@ info:
         - lyrics
 http:
     method: GET
-    url: '{{baseUrl}}/api/lyrics?title=Blinding%20Lights&artist=The%20Weeknd'
+    url: '{{baseUrl}}/api/lyrics?title=Blinding%20Lights&artist=The%20Weeknd&provider=lrclib'
     params:
         - name: title
           value: 'Blinding Lights'
@@ -35,8 +35,7 @@ http:
         - name: provider
           value: 'lrclib'
           type: query
-          description: Optional available lyrics provider (lrclib)
-          disabled: true
+          description: Required lyrics provider ID
         - name: format
           value: 'lrc'
           type: query
@@ -58,8 +57,8 @@ docs: |
 
     `GET /api/lyrics`
 
-    Supply title and artist together or use a recording ISRC. Album and duration can help distinguish editions. With no provider override, Sargam selects from available sources.
+    Set `provider` and supply title and artist together or use a recording ISRC. Album and duration can help distinguish editions.
 
-    A successful result has `data.lyrics` and `data.meta`. Output timing is reported in `lyrics.sync_level` and `lyrics.sync_levels`. The source timing is reported in `meta.source_sync_levels`. A structured response retains all source lines and timing layers.
+    A successful result has `data.lyrics` and `data.meta`. `lyrics.sync_levels` lists the timing levels in this output from coarsest to finest. Request `structured` for all source layers. For each span, `text_start` and `text_end` are the inclusive start and exclusive end offsets in UTF-16 units within the line.
 
-    Invalid input returns 400. A missing track or source returns 404. A matched track with unavailable format or timing returns 406. When no source is ready, automatic lookup returns 503.
+    Invalid input returns 400. A missing track returns 404. A matched track with unavailable format or timing returns 406. An unavailable provider returns 503.

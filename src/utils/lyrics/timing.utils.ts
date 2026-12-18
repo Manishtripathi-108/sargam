@@ -19,19 +19,20 @@ const splitsSurrogatePair = (text: string, offset: number): boolean =>
 
 function validateSpan(span: LyricsSpan, text: string): void {
     if (
-        !Number.isInteger(span.from) ||
-        !Number.isInteger(span.to) ||
-        span.from < 0 ||
-        span.to <= span.from ||
-        span.to > text.length ||
-        splitsSurrogatePair(text, span.from) ||
-        splitsSurrogatePair(text, span.to)
+        !Number.isInteger(span.text_start) ||
+        !Number.isInteger(span.text_end) ||
+        span.text_start < 0 ||
+        span.text_end <= span.text_start ||
+        span.text_end > text.length ||
+        splitsSurrogatePair(text, span.text_start) ||
+        splitsSurrogatePair(text, span.text_end)
     ) {
         throw new AppError('Invalid text range in normalized lyrics', 502);
     }
     validateTiming(span.timing);
 }
 
+/** Return each observed level once in the order defined by the sync enum. */
 export function orderedLyricsLevels(levels: ReadonlySet<LyricsSyncLevel>): LyricsSyncLevel[] {
     return levels.size ? lyricsSyncLevelEnum.options.filter((level) => levels.has(level)) : ['plain'];
 }
@@ -71,6 +72,6 @@ export function getLyricsSpanLayers(spans: readonly LyricsSpan[]): Map<LyricsSpa
         if (layer) layer.push(span);
         else layers.set(span.level, [span]);
     }
-    for (const layer of layers.values()) layer.sort((a, b) => a.from - b.from);
+    for (const layer of layers.values()) layer.sort((a, b) => a.text_start - b.text_start);
     return layers;
 }

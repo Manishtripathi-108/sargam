@@ -7,7 +7,7 @@ info:
         - lyrics
 http:
     method: GET
-    url: '{{baseUrl}}/api/lyrics/search?title=Blinding%20Lights&artist=The%20Weeknd'
+    url: '{{baseUrl}}/api/lyrics/search?title=Blinding%20Lights&artist=The%20Weeknd&provider=lrclib'
     params:
         - name: title
           value: 'Blinding Lights'
@@ -35,8 +35,7 @@ http:
         - name: provider
           value: 'lrclib'
           type: query
-          description: Optional lyrics provider (lrclib)
-          disabled: true
+          description: Required lyrics provider ID
         - name: limit
           value: '15'
           type: query
@@ -53,6 +52,6 @@ docs: |
 
     `GET /api/lyrics/search`
 
-    The result contains `items`, `total` (the number returned), and `partial` (some sources failed or timed out). Candidate results omit lyric bodies. Use an item's `provider` and `id` in the source-ID route.
+    Set `provider` to the source to search. The result contains `items` and `total` (the number returned). Candidates omit lyric bodies and include `sync_levels` only when the provider confirms them. Use an item's `id` in the source-ID path and its `provider` in the query.
 
-    A confirmed empty search returns an empty list. If no source is ready, automatic search returns 503.
+    A confirmed empty search returns an empty list. An unavailable provider returns 503.

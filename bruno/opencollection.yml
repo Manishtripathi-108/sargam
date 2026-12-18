@@ -1,59 +1,59 @@
 opencollection: 1.0.0
 
 info:
-  name: Sargam API
-  version: 1.0.0
+    name: Sargam API
+    version: 1.0.0
 config:
-  proxy:
-    inherit: true
-    config:
-      protocol: http
-      hostname: ""
-      port: ""
-      auth:
-        username: ""
-        password: ""
-      bypassProxy: ""
+    proxy:
+        inherit: true
+        config:
+            protocol: http
+            hostname: ''
+            port: ''
+            auth:
+                username: ''
+                password: ''
+            bypassProxy: ''
 
 request:
-  headers:
-    - name: x-vercel-protection-bypass
-      value: "{{protection-secret}}"
-  variables:
-    - name: provider
-      value: gaana
-      description: Default music streaming provider (saavn, gaana, qobuz, tidal)
+    headers:
+        - name: x-vercel-protection-bypass
+          value: '{{protection-secret}}'
+    variables:
+        - name: provider
+          value: gaana
+          description: Default music streaming provider (saavn, gaana, qobuz, tidal)
 
 docs:
-  content: |
-    # Sargam API
+    content: |
+        # Sargam API
 
-    Unified music aggregation backend built with **Fastify 5 + TypeScript + Zod**, normalizing responses across **JioSaavn** (`saavn`), **Gaana** (`gaana`), **Qobuz** (`qobuz`), and **Tidal** (`tidal`).
+        Unified music aggregation backend built with **Fastify 5 + TypeScript + Zod**, normalizing responses across **JioSaavn** (`saavn`), **Gaana** (`gaana`), **Qobuz** (`qobuz`), and **Tidal** (`tidal`).
 
-    ## Quick Start
-    - Select the **local** (`http://localhost:4000`) or **production** environment in Bruno.
-    - Adjust the collection variable `provider` (`saavn`, `gaana`, `qobuz`, `tidal`) to switch providers globally across requests. When `provider` is omitted on an API request, the backend defaults to `saavn`.
+        ## Quick Start
+        - Select the **local** (`http://localhost:4000`) or **production** environment in Bruno.
+        - Adjust the collection variable `provider` (`saavn`, `gaana`, `qobuz`, `tidal`) to switch providers globally across requests. Streaming requests that use the default provider select `saavn`. Lyrics lookup, search, and track-ID retrieval require their own `provider` query parameter.
 
-    ## Pagination & Validation
-    - Query parameters are validated once in Zod (`src/validators/common.validators.ts`).
-    - `limit`: safe integer `1`–`100` (default `10`)
-    - `offset`: safe integer `>= 0` (default `0`), with `page = Math.floor(offset / limit) + 1` computed during validation.
-    - Invalid query or path parameters return HTTP `400 Bad Request` with structured `issues`.
+        ## Pagination & Validation
+        - Query parameters are validated once by the domain Zod schemas in `src/validators/`.
+        - `limit`: safe integer `1`-`100` (default `10`)
+        - `offset`: safe integer `>= 0` (default `0`), with `page = Math.floor(offset / limit) + 1` computed during validation.
+        - Invalid query or path parameters return HTTP `400 Bad Request` with structured `issues`.
 
-    ## Response Envelope
-    - **Success (2xx):** `{ "success": true, "data": T }`
-    - **Error (4xx / 5xx):** `{ "statusCode": number, "error": string, "message": string, "success": false }`
+        ## Response Envelope
+        - **Success (2xx):** `{ "success": true, "data": T }`
+        - **Error (4xx / 5xx):** `{ "statusCode": number, "error": string, "message": string, "success": false }`
 
-    ## Route Tags
-    `health` · `discovery` · `resolve` · `search` · `songs` · `albums` · `artists` · `playlists` · `labels` · `browse` · `lyrics`
-  type: text/markdown
+        ## Route Tags
+        `health` · `discovery` · `resolve` · `search` · `songs` · `albums` · `artists` · `playlists` · `labels` · `browse` · `lyrics`
+    type: text/markdown
 bundled: false
 extensions:
-  bruno:
-    ignore:
-      - node_modules
-      - .git
-    presets:
-      request:
-        type: http
-      defaultEnvironment: local
+    bruno:
+        ignore:
+            - node_modules
+            - .git
+        presets:
+            request:
+                type: http
+            defaultEnvironment: local

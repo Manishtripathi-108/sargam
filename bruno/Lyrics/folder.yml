@@ -8,8 +8,8 @@ info:
 docs: |
     # Lyrics
 
-    Discover available sources with `GET /api/lyrics/providers`. Look up a recording by title and artist or by ISRC, or search for candidates and retrieve one by its provider and ID.
+    Discover available sources with `GET /api/lyrics/providers`. Set `provider` in the query when looking up a recording, searching for candidates, or retrieving lyrics by source ID.
 
-    Lyrics responses use Sargam's JSON envelope. Lookup supports plain text, LRC, enhanced LRC, TTML, and lossless structured JSON. The result reports timing in the output and in the source separately.
+    Lyrics responses use Sargam's JSON envelope. Lookup supports plain text, LRC, enhanced LRC, TTML, and lossless structured JSON. Read `lyrics.sync_levels` for the timing present in the chosen format. Structured JSON preserves every supplied timing layer.
 
-    The registry is empty during the foundation phase. Automatic lookup and search return 503 until a source is available.
+    The registry is empty during the foundation phase. Requests for an unavailable provider return 503.

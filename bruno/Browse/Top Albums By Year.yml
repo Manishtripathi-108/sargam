@@ -16,7 +16,7 @@ http:
         - name: limit
           value: '10'
           type: query
-          description: Items per page (`1`–`100`, integer). Server defaults to `10`.
+          description: Items per page (`1`-`100`, integer). Server defaults to `10`.
         - name: offset
           value: '0'
           type: query
@@ -42,11 +42,11 @@ docs: |
     Returns paginated top albums released in `:year` filtered by `language` (defaults to `hindi`).
 
     ### Path Parameters
-    - `:year` *(required)* - 4-digit release year (`1900`–`2100`).
+    - `:year` *(required)* - 4-digit release year (`1900`-`2100`).
 
     ### Query Parameters
     - `language`: Content language filter (e.g., `hindi`, `english`, `punjabi`), where supported by the provider.
-    - `limit`: Items per page (`1`–`100`, integer). Server defaults to `10`.
+    - `limit`: Items per page (`1`-`100`, integer). Server defaults to `10`.
     - `offset`: Zero-based item offset (`>= 0`, safe integer). Server defaults to `0` and derives `page = Math.floor(offset / limit) + 1`.
     - `provider`: Target music provider (`saavn`, `gaana`, `qobuz`, `tidal`). Defaults to `saavn` on the API when omitted.
 

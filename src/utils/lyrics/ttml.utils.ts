@@ -1,6 +1,7 @@
 import type {
     LyricsDocument,
     LyricsLine,
+    LyricsPayload,
     LyricsSpan,
     LyricsSyncLevel,
     LyricsTiming,
@@ -36,12 +37,12 @@ function layerFits(spans: readonly LyricsSpan[], lineTiming?: LyricsTiming): boo
     for (const span of spans) {
         const { start_ms: spanStart, end_ms: spanEnd } = span.timing;
         if (
-            span.from < offset ||
+            span.text_start < offset ||
             (spanStart !== undefined && (spanStart < start || spanStart > end)) ||
             (spanEnd !== undefined && (spanEnd < start || spanEnd > end))
         )
             return false;
-        offset = span.to;
+        offset = span.text_end;
     }
     return true;
 }
@@ -61,81 +62,78 @@ function renderSpans(text: string, spans: readonly LyricsSpan[], base: number): 
     let content = '';
     let offset = 0;
     for (const span of spans) {
-        content += escapeXml(text.slice(offset, span.from));
+        content += escapeXml(text.slice(offset, span.text_start));
         content +=
-            '<span' + timingAttributes(span.timing, base) + '>' + escapeXml(text.slice(span.from, span.to)) + '</span>';
-        offset = span.to;
+            '<span' +
+            timingAttributes(span.timing, base) +
+            '>' +
+            escapeXml(text.slice(span.text_start, span.text_end)) +
+            '</span>';
+        offset = span.text_end;
     }
     return content + escapeXml(text.slice(offset));
 }
 
-/** Plans a TTML2 media-time document with a representable span layer per line. */
-export function prepareTtml(document: LyricsDocument, requested?: LyricsSyncLevel) {
+/** Render TTML with relative span times and one representable timing layer per line. */
+export function renderTtml(document: LyricsDocument, requested?: LyricsSyncLevel): LyricsPayload | null {
+    const { language, direction, agents: sourceAgents = [] } = document.annotations ?? {};
+    const agents = [...new Map(sourceAgents.map((agent) => [agent.id, agent])).values()];
+    const lang = language && /^[a-z]{2,8}(?:-[a-z0-9]{1,8})*$/i.test(language) ? language : '';
+    const agentIds = new Map(agents.map(({ id }, index) => [id, 'agent' + (index + 1)]));
+    const head = agents.length
+        ? '<head><metadata>' +
+          agents
+              .map(
+                  ({ id, name, type = 'other' }) =>
+                      '<ttm:agent xml:id="' +
+                      agentIds.get(id) +
+                      '" type="' +
+                      type +
+                      '">' +
+                      (name ? '<ttm:name type="full">' + escapeXml(name) + '</ttm:name>' : '') +
+                      '</ttm:agent>'
+              )
+              .join('') +
+          '</metadata></head>'
+        : '';
+
     const levels = new Set<LyricsSyncLevel>();
-    const rows = document.lines.map((line) => {
-        const timing = requested === 'plain' ? undefined : line.timing;
-        const spans = pickLayer(line, requested);
-        if (timing) levels.add('line');
-        if (spans) levels.add(spans[0].level);
-        return { line, timing, spans };
-    });
-    const outputLevels = orderedLyricsLevels(levels);
-    if (requested && !outputLevels.includes(requested)) return null;
+    const body = document.lines
+        .map((line) => {
+            const timing = requested === 'plain' ? undefined : line.timing;
+            const spans = pickLayer(line, requested);
+            if (timing) levels.add('line');
+            if (spans) levels.add(spans[0].level);
 
-    return {
-        levels: outputLevels,
-        render: () => {
-            const { language, direction, agents: sourceAgents = [] } = document.annotations ?? {};
-            const agents = [...new Map(sourceAgents.map((agent) => [agent.id, agent])).values()];
-            const lang = language && /^[a-z]{2,8}(?:-[a-z0-9]{1,8})*$/i.test(language) ? language : '';
-            const agentIds = new Map(agents.map(({ id }, index) => [id, 'agent' + (index + 1)]));
-            const head = agents.length
-                ? '<head><metadata>' +
-                  agents
-                      .map(
-                          ({ id, name, type = 'other' }) =>
-                              '<ttm:agent xml:id="' +
-                              agentIds.get(id) +
-                              '" type="' +
-                              type +
-                              '">' +
-                              (name ? '<ttm:name type="full">' + escapeXml(name) + '</ttm:name>' : '') +
-                              '</ttm:agent>'
-                      )
-                      .join('') +
-                  '</metadata></head>'
-                : '';
-            const body = rows
-                .map(({ line, timing, spans }) => {
-                    const ids = [...new Set(line.agent_ids?.flatMap((id) => agentIds.get(id) ?? []) ?? [])];
-                    const agent = ids.length ? ' ttm:agent="' + ids.join(' ') + '"' : '';
-                    const role =
-                        line.role === 'instrumental'
-                            ? 'music'
-                            : line.role === 'background'
-                              ? 'lyrics x-sargam-background'
-                              : 'lyrics';
-                    const text = spans ? renderSpans(line.text, spans, timing?.start_ms ?? 0) : escapeXml(line.text);
-                    const style = direction === 'rtl' ? ' tts:direction="rtl" tts:unicodeBidi="embed"' : '';
-                    return (
-                        '<p' + timingAttributes(timing) + agent + style + ' ttm:role="' + role + '">' + text + '</p>'
-                    );
-                })
-                .join('');
-            const bidi = direction === 'rtl' ? ' xmlns:tts="http://www.w3.org/ns/ttml#styling"' : '';
+            const ids = [...new Set(line.agent_ids?.flatMap((id) => agentIds.get(id) ?? []) ?? [])];
+            const agent = ids.length ? ' ttm:agent="' + ids.join(' ') + '"' : '';
+            const role =
+                line.role === 'instrumental'
+                    ? 'music'
+                    : line.role === 'background'
+                      ? 'lyrics x-sargam-background'
+                      : 'lyrics';
+            const text = spans ? renderSpans(line.text, spans, timing?.start_ms ?? 0) : escapeXml(line.text);
+            const style = direction === 'rtl' ? ' tts:direction="rtl" tts:unicodeBidi="embed"' : '';
+            return '<p' + timingAttributes(timing) + agent + style + ' ttm:role="' + role + '">' + text + '</p>';
+        })
+        .join('');
+    const sync_levels = orderedLyricsLevels(levels);
+    if (requested && !sync_levels.includes(requested)) return null;
 
-            return (
-                '<?xml version="1.0" encoding="UTF-8"?>\n' +
-                '<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata"' +
-                bidi +
-                ' xml:space="preserve" xml:lang="' +
-                lang +
-                '">' +
-                head +
-                '<body><div>' +
-                body +
-                '</div></body></tt>'
-            );
-        },
-    };
+    const bidi = direction === 'rtl' ? ' xmlns:tts="http://www.w3.org/ns/ttml#styling"' : '';
+
+    const content =
+        '<?xml version="1.0" encoding="UTF-8"?>\n' +
+        '<tt xmlns="http://www.w3.org/ns/ttml" xmlns:ttm="http://www.w3.org/ns/ttml#metadata"' +
+        bidi +
+        ' xml:space="preserve" xml:lang="' +
+        lang +
+        '">' +
+        head +
+        '<body><div>' +
+        body +
+        '</div></body></tt>';
+
+    return { format: 'ttml', sync_levels, content };
 }

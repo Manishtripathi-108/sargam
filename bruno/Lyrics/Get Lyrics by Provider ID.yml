@@ -7,8 +7,12 @@ info:
         - lyrics
 http:
     method: GET
-    url: '{{baseUrl}}/api/lyrics/tracks/{{lyricsProvider}}/{{lyricsTrackId}}'
+    url: '{{baseUrl}}/api/lyrics/tracks/{{lyricsTrackId}}?provider={{lyricsProvider}}'
     params:
+        - name: provider
+          value: '{{lyricsProvider}}'
+          type: query
+          description: Required lyrics provider ID from the candidate
         - name: format
           value: 'structured'
           type: query
@@ -28,8 +32,8 @@ settings:
 docs: |
     # Retrieve lyrics by provider and track ID
 
-    `GET /api/lyrics/tracks/:provider/:id`
+    `GET /api/lyrics/tracks/:id?provider=...`
 
     Set `lyricsProvider` and `lyricsTrackId` to the provider slug and opaque ID from a candidate. URL-encode the ID as a single path segment. Output and errors use the same contract as metadata lookup.
 
-    An unregistered provider returns 404. A registered provider without direct ID retrieval returns 501.
+    An invalid provider returns 400. An unavailable provider returns 503. A registered provider without direct ID retrieval returns 501.

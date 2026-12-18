@@ -1,8 +1,9 @@
 import { nonEmptyString, positiveInt } from './primitives.validators';
 import { z } from 'zod';
 
-/** Supported lyrics providers. */
+/** Lyrics provider IDs accepted by request validation. */
 export const lyricsProviderEnum = z.enum(['lrclib']);
+const lyricsProvider = lyricsProviderEnum.describe('Lyrics provider to fetch from');
 
 /** Supported lyrics synchronization granularity levels. */
 export const lyricsSyncLevelEnum = z.enum([
@@ -77,7 +78,7 @@ export const lyricsQuery = z
         artist: lyricsText.optional(),
         ...lyricsTrackFields,
         ...lyricsOutputFields,
-        provider: lyricsProviderEnum.optional(),
+        provider: lyricsProvider,
     })
     .refine(compatibleLyricsOutput, incompatibleLyricsOutput)
     .transform(({ title, artist, album, duration, isrc, ...query }, ctx) => {
@@ -95,13 +96,12 @@ export const lyricsSearchQuery = z
         title: lyricsText,
         artist: lyricsText.optional(),
         ...lyricsTrackFields,
-        provider: lyricsProviderEnum.optional(),
+        provider: lyricsProvider,
         limit: positiveInt(1, 50).default(15),
     })
     .transform(({ duration, ...query }) => ({ ...query, duration_ms: duration }));
 
 export const lyricsTrackParams = z.strictObject({
-    provider: lyricsProviderEnum,
     id: z
         .string()
         .min(1)
@@ -112,8 +112,8 @@ export const lyricsTrackParams = z.strictObject({
         ),
 });
 
-export const lyricsOutputQuery = z
-    .strictObject(lyricsOutputFields)
+export const lyricsTrackQuery = z
+    .strictObject({ provider: lyricsProvider, ...lyricsOutputFields })
     .refine(compatibleLyricsOutput, incompatibleLyricsOutput);
 
 export const lyricsProvidersQuery = z.strictObject({});
@@ -124,4 +124,3 @@ export type LyricsQueryInput = z.infer<typeof lyricsQuery>;
 export type LyricsSearchQueryInput = z.infer<typeof lyricsSearchQuery>;
 export type LyricsSpanLevel = z.infer<typeof lyricsInlineSyncLevelEnum>;
 export type LyricsSyncLevel = z.infer<typeof lyricsSyncLevelEnum>;
-export type LyricsTrackParams = z.infer<typeof lyricsTrackParams>;

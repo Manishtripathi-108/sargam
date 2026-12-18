@@ -18,7 +18,7 @@ export type Artist = Prettify<
         bio: string | null;
         image: ImageAsset;
         follower_count: number;
-        /** Provider-specific popularity score (`0`–`100` or raw rank), or `null` if unavailable. */
+        /** Provider-specific popularity score (`0`-`100` or raw rank), or `null` if unavailable. */
         popularity: number | null;
         /** Canonical roles credited upstream (e.g., `Primary Artist`, `Singer`, `Composer`). */
         roles: string[];

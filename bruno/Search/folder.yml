@@ -11,4 +11,4 @@ docs: |
     Global and entity-specific search across `saavn`, `gaana`, `qobuz`, and `tidal`.
 
     - All search endpoints require a non-empty `q` query string.
-    - Paginated endpoints validate `limit` (`1`–`100`, default `10`) and `offset` (`>= 0`, default `0`), computing `page` automatically in Zod.
+    - Paginated endpoints validate `limit` (`1`-`100`, default `10`) and `offset` (`>= 0`, default `0`), computing `page` automatically in Zod.

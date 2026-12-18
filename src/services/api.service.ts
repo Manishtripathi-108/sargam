@@ -1,5 +1,4 @@
 import { env } from '../config/env';
-import { listLyricsProviders } from '../providers/lyrics';
 import { isTidalConfigured } from '../providers/tidal/tidal.client';
 import type {
     ApiDiscoveryPayload,
@@ -18,11 +17,12 @@ import {
     stationSongsQuery,
 } from '../validators/browse.validators';
 import { linkQuery, resolveQuery } from '../validators/catalog.validators';
-import { lyricsOutputQuery, lyricsQuery, lyricsSearchQuery } from '../validators/lyrics.validators';
+import { lyricsQuery, lyricsSearchQuery, lyricsTrackQuery } from '../validators/lyrics.validators';
 import { listQuery, paginatedProviderQuery } from '../validators/pagination.validators';
 import { providerEnum, providerQuery } from '../validators/provider.validators';
 import { globalSearchQuery, searchQuery } from '../validators/search.validators';
 import { batchIdsQuery, songRelatedQuery, streamQuery, suggestionsQuery } from '../validators/songs.validators';
+import { getLyricsProviders } from './lyrics.service';
 import { z } from 'zod';
 
 /* ------------------------- Zod Schema Extraction -------------------------- */
@@ -31,7 +31,7 @@ const COMMON_PARAM_DESCRIPTIONS: Readonly<Record<string, string>> = {
     provider: 'Music provider to query',
     q: 'Search keyword',
     link: 'Share URL from a supported music provider',
-    ids: 'Comma-separated track IDs (1–50 items)',
+    ids: 'Comma-separated track IDs (1-50 items)',
     limit: 'Maximum number of items to return',
     offset: 'Number of items to skip for pagination',
     sortBy: 'Field used to sort artist results',
@@ -180,14 +180,12 @@ const QUERY_PARAMS = {
     lyrics: extractQueryParams(lyricsQuery, {
         title: 'Track title. Provide with artist unless using an ISRC alone.',
         artist: 'Track artist. Provide with title unless using an ISRC alone.',
-        provider: 'Optional lyrics provider',
     }),
     lyricsSearch: extractQueryParams(lyricsSearchQuery, {
         title: 'Track title',
         artist: 'Optional track artist',
-        provider: 'Optional lyrics provider',
     }),
-    lyricsOutput: extractQueryParams(lyricsOutputQuery),
+    lyricsTrack: extractQueryParams(lyricsTrackQuery),
 } as const;
 
 /* ------------------------ Provider Support Helpers ------------------------ */
@@ -704,7 +702,7 @@ const BROWSE_FEATURE: ApiFeature = {
 /* ---------------------------- Feature Catalog ----------------------------- */
 
 const getLyricsFeature = (): ApiFeature => {
-    const sources = listLyricsProviders();
+    const { items: sources } = getLyricsProviders();
     const supportFor = (operation: 'lookup' | 'search' | 'by_id'): Record<string, ProviderRouteSupport> =>
         Object.fromEntries(
             sources.map(({ id, available, capabilities }) => [
@@ -746,9 +744,9 @@ const getLyricsFeature = (): ApiFeature => {
             },
             {
                 method: 'GET',
-                path: '/api/lyrics/tracks/:provider/:id',
+                path: '/api/lyrics/tracks/:id',
                 description: 'Retrieve lyrics by provider and track ID',
-                queryParams: QUERY_PARAMS.lyricsOutput.map(cloneQueryParam),
+                queryParams: QUERY_PARAMS.lyricsTrack.map(cloneQueryParam),
                 providers,
                 lyricsProviders: supportFor('by_id'),
             },
