@@ -67,7 +67,7 @@ const incompatibleLyricsOutput = {
 
 const lyricsTrackFields = {
     album: lyricsText.optional(),
-    duration: lyricsDuration.optional(),
+    duration_ms: lyricsDuration.optional(),
     isrc: lyricsIsrc.optional(),
 };
 
@@ -81,8 +81,8 @@ export const lyricsQuery = z
         provider: lyricsProvider,
     })
     .refine(compatibleLyricsOutput, incompatibleLyricsOutput)
-    .transform(({ title, artist, album, duration, isrc, ...query }, ctx) => {
-        const details = { album, duration_ms: duration };
+    .transform(({ title, artist, album, duration_ms, isrc, ...query }, ctx) => {
+        const details = { album, duration_ms };
         if (title && artist) return { ...query, track: { ...details, title, artist, isrc } };
         if (isrc && !title && !artist) return { ...query, track: { ...details, isrc } };
 
@@ -91,15 +91,13 @@ export const lyricsQuery = z
     });
 
 /** Candidate search accepts structured track metadata and returns source-scoped identifiers. */
-export const lyricsSearchQuery = z
-    .strictObject({
-        title: lyricsText,
-        artist: lyricsText.optional(),
-        ...lyricsTrackFields,
-        provider: lyricsProvider,
-        limit: positiveInt(1, 50).default(15),
-    })
-    .transform(({ duration, ...query }) => ({ ...query, duration_ms: duration }));
+export const lyricsSearchQuery = z.strictObject({
+    title: lyricsText,
+    artist: lyricsText.optional(),
+    ...lyricsTrackFields,
+    provider: lyricsProvider,
+    limit: positiveInt(1, 50).default(15),
+});
 
 export const lyricsTrackParams = z.strictObject({
     id: z

@@ -23,6 +23,12 @@ request:
         - name: provider
           value: gaana
           description: Default music streaming provider (saavn, gaana, qobuz, tidal)
+        - name: lyricsProvider
+          value: lrclib
+          description: Lyrics source for direct ID retrieval
+        - name: lyricsTrackId
+          value: '390'
+          description: Record ID returned by lyrics search
 
 docs:
     content: |
@@ -36,6 +42,7 @@ docs:
 
         ## Pagination & Validation
         - Query parameters are validated once by the domain Zod schemas in `src/validators/`.
+        - Lyrics lookup and search accept `duration_ms` in integer milliseconds. Lyrics search defaults to 15 items and accepts a limit from 1 to 50. LRCLIB supplies up to 20 candidates.
         - `limit`: safe integer `1`-`100` (default `10`)
         - `offset`: safe integer `>= 0` (default `0`), with `page = Math.floor(offset / limit) + 1` computed during validation.
         - Invalid query or path parameters return HTTP `400 Bad Request` with structured `issues`.

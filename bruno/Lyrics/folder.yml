@@ -12,4 +12,4 @@ docs: |
 
     Lyrics responses use Sargam's JSON envelope. Lookup supports plain text, LRC, enhanced LRC, TTML, and lossless structured JSON. Read `lyrics.sync_levels` for the timing present in the chosen format. Structured JSON preserves every supplied timing layer.
 
-    The registry is empty during the foundation phase. Requests for an unavailable provider return 503.
+    LRCLIB supports plain, line-timed and word-timed records. Use `duration_ms` on lookup and search. A ♪ cue indicates a break of at least four seconds between timed vocals.

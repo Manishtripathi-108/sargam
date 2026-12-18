@@ -39,4 +39,4 @@ Vercel uses its native Fastify preset (`vercel.json` with `"framework": "fastify
 
 ## Lyrics API
 
-The lyrics API requires a `provider` query parameter for recording lookup, candidate search, and retrieval by source track ID. The provider discovery endpoint lists registered sources and their capabilities. The registry is empty pending individual provider reviews. For endpoint contracts and the local legacy archive, see the [architecture and development record](docs/lyrics-architecture.md).
+Use `provider=lrclib` for lyrics lookup, search and retrieval by record ID. For example, `GET /api/lyrics?provider=lrclib&title=Blinding%20Lights&artist=The%20Weeknd&duration_ms=200040&format=structured` returns the available timing layers together. A ♪ marks a timed break between vocals of at least four seconds. See the [LRCLIB integration notes](docs/provider-notes/lrclib.md) and the [architecture and development record](docs/lyrics-architecture.md).

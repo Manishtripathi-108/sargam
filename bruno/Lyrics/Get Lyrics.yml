@@ -22,7 +22,7 @@ http:
           type: query
           description: Album or release name
           disabled: true
-        - name: duration
+        - name: duration_ms
           value: '201570'
           type: query
           description: Duration in integer milliseconds
@@ -57,8 +57,8 @@ docs: |
 
     `GET /api/lyrics`
 
-    Set `provider` and supply title and artist together or use a recording ISRC. Album and duration can help distinguish editions.
+    Set `provider=lrclib` and supply title and artist together. Album and `duration_ms` can help distinguish editions. LRCLIB cannot resolve or confirm an ISRC. The old `duration` parameter returns 400.
 
     A successful result has `data.lyrics` and `data.meta`. `lyrics.sync_levels` lists the timing levels in this output from coarsest to finest. Request `structured` for all source layers. For each span, `text_start` and `text_end` are the inclusive start and exclusive end offsets in UTF-16 units within the line.
 
-    Invalid input returns 400. A missing track returns 404. A matched track with unavailable format or timing returns 406. An unavailable provider returns 503.
+    A ♪ line marks a timed break between vocals of at least four seconds. Invalid input returns 400. A missing track returns 404. A matched track with unavailable format or timing returns 406. An unavailable provider returns 503.

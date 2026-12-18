@@ -43,7 +43,7 @@ function pickInlineLayer(line: LyricsLine, start: number, requested?: LyricsSync
 function renderInline(text: string, spans: readonly LyricsSpan[]): string {
     let content = '';
     let offset = 0;
-    for (const span of spans) {
+    for (const [index, span] of spans.entries()) {
         const start = span.timing.start_ms;
         if (start === undefined) continue;
         content +=
@@ -52,11 +52,13 @@ function renderInline(text: string, spans: readonly LyricsSpan[]): string {
             timestamp(start, 3) +
             '>' +
             text.slice(span.text_start, span.text_end);
+        // Keep a distinct end before a gap. Contiguous words share a single boundary.
+        const end = span.timing.end_ms;
+        const next = spans[index + 1]?.timing.start_ms;
+        if (end !== undefined && (next === undefined || end < next)) content += '<' + timestamp(end, 3) + '>';
         offset = span.text_end;
     }
-    content += text.slice(offset);
-    const end = spans.at(-1)?.timing.end_ms;
-    return end === undefined ? content : content + '<' + timestamp(end, 3) + '>';
+    return content + text.slice(offset);
 }
 
 /** Render LRC or A2 enhanced LRC using only explicit source timestamps. */

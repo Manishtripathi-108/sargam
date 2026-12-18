@@ -22,7 +22,7 @@ http:
           type: query
           description: Optional album name
           disabled: true
-        - name: duration
+        - name: duration_ms
           value: '201570'
           type: query
           description: Duration in integer milliseconds
@@ -54,4 +54,4 @@ docs: |
 
     Set `provider` to the source to search. The result contains `items` and `total` (the number returned). Candidates omit lyric bodies and include `sync_levels` only when the provider confirms them. Use an item's `id` in the source-ID path and its `provider` in the query.
 
-    A confirmed empty search returns an empty list. An unavailable provider returns 503.
+    LRCLIB returns at most 20 results. Optional `duration_ms` filters these within two seconds. LRCLIB does not search by ISRC. A confirmed empty search returns an empty list. An unavailable provider returns 503.

@@ -34,6 +34,6 @@ docs: |
 
     `GET /api/lyrics/tracks/:id?provider=...`
 
-    Set `lyricsProvider` and `lyricsTrackId` to the provider slug and opaque ID from a candidate. URL-encode the ID as a single path segment. Output and errors use the same contract as metadata lookup.
+    Set `lyricsProvider` and `lyricsTrackId` to the provider slug and opaque ID from a candidate. LRCLIB uses positive decimal IDs such as `390`. URL-encode the ID as a single path segment. Output and errors use the same contract as metadata lookup.
 
     An invalid provider returns 400. An unavailable provider returns 503. A registered provider without direct ID retrieval returns 501.

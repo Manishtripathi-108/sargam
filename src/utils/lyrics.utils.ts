@@ -6,8 +6,7 @@ import { renderTtml } from './lyrics/ttml.utils';
 
 const plainLines = (document: LyricsDocument): string =>
     document.lines
-        .filter((line) => line.role !== 'instrumental')
-        .map((line) => line.text.trim())
+        .map((line) => (line.role === 'instrumental' ? '♪' : line.text.trim()))
         .join('\n')
         .trim();
 
@@ -37,3 +36,4 @@ export function convertLyrics(document: LyricsDocument, { format, sync }: Lyrics
 }
 
 export { getLyricsSyncLevels } from './lyrics/timing.utils';
+export { markInstrumentalGaps } from './lyrics/gaps.utils';

@@ -19,4 +19,4 @@ docs: |
 
     `GET /api/lyrics/providers`
 
-    Returns `data.items`, with each registered provider's ID, name, availability, supported operations, and verified source timing levels. The initial registry returns an empty list.
+    Returns `data.items`, with each registered provider's ID, name, availability, supported operations, and verified source timing levels. LRCLIB offers lookup, search and retrieval by ID.
